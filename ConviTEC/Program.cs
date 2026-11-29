@@ -1,7 +1,7 @@
 using ConviTEC.Models;
 using ConviTEC.Services;
 using ConviTEC.Structures;
-using ProyectoDatos2.Models;
+using ConviTEC.Algorithms;
 
 var builder = WebApplication.CreateBuilder(args); //Prepara aplicación web en donde se estara el proyecto
 
@@ -32,7 +32,7 @@ Venta[] ventas = PersistenceService.Cargar<Venta>(
     Path.Combine(carpetaDatos, "ventas.json")
 );
 Graph grafo = Graph.LoadFromJson(
-    Path.Combine(AppContext.BaseDirectory, "Data", "rutas.json"));
+    Path.Combine(builder.Environment.ContentRootPath, "Data", "rutas.json"));
 
 string ubicacionSede = id.ToUpperInvariant() switch
 {
@@ -117,7 +117,7 @@ app.UseDefaultFiles();
 app.UseStaticFiles(); 
 
 app.MapGet("/", () => "ConviTEC API funcionando"); //Define rutas HTPP, devuelve / como prueba
-app.MapGet("/api/sede/info", () => new { sede, id, puerto }); //Devuelve datos del JSON de la sede
+app.MapGet("/api/sede/info", () => EstadoSede()); //Devuelve datos del JSON de la sede
 app.MapPost("/api/prueba-mensaje/{sedeDestino}", async (string sedeDestino) => //prueba para el rabbit
 {
     await rabbit.SolicitarPedidoAsync("PRUEBA", id, sedeDestino);
@@ -156,6 +156,77 @@ app.MapPost("/api/pedidos/{pedidoId}/entregar", (string pedidoId) =>
     }
 });
 
+// Hace UNA visita: va al destino pendiente más cercano y entrega ahí todos los pedidos
+app.MapPost("/api/entregas/siguiente", () =>
+{
+    Pedido[] pendientes = FiltrarPendientes(pedidos);
+    string origen = servicioRutas.UbicacionActualVehiculo;
+    int tiempoAntes = servicioRutas.TiempoAcumuladoMinutos;
+
+    Pedido[] entregados = servicioRutas.CalcularSiguienteEntrega(pendientes);
+
+    if (entregados.Length == 0)
+    {
+        return Results.Ok(new
+        {
+            hayEntrega = false,
+            mensaje = pendientes.Length == 0
+                ? "No hay pedidos pendientes."
+                : "Los pedidos pendientes no son alcanzables desde esta sede.",
+            ubicacionActualVehiculo = origen,
+            tiempoAcumuladoMin = tiempoAntes
+        });
+    }
+
+    int tramo = servicioRutas.TiempoAcumuladoMinutos - tiempoAntes;   // minutos de este tramo
+    string[] idsEntregados = new string[entregados.Length];
+
+    try
+    {
+        for (int i = 0; i < entregados.Length; i++)
+        {
+            var resultado = OrderService.RegistrarEntrega(entregados[i].Id, pedidos, ventas, id, tramo,
+                Path.Combine(carpetaDatos, "Pedidos.json"),
+                Path.Combine(carpetaDatos, "ventas.json"));
+            pedidos = resultado.Pedidos;
+            ventas = resultado.Ventas;
+            idsEntregados[i] = entregados[i].Id;
+        }
+    }
+    catch (InvalidOperationException error)
+    {
+        return Results.Conflict(error.Message);
+    }
+
+    return Results.Ok(new
+    {
+        hayEntrega = true,
+        origen,
+        destino = servicioRutas.UbicacionActualVehiculo,
+        tramoMin = tramo,
+        tiempoAcumuladoMin = servicioRutas.TiempoAcumuladoMinutos,
+        ubicacionActualVehiculo = servicioRutas.UbicacionActualVehiculo,
+        pedidosEntregados = idsEntregados
+    });
+});
+
+// Reinicia el vehículo en la sede para la salida de las 11 o las 15
+IResult NuevaSalida(NuevaSalidaSolicitud? solicitud)
+{
+    if (solicitud is null)
+        return Results.BadRequest("Indicá la hora de salida: { \"hora\": 11 } o { \"hora\": 15 }.");
+    try
+    {
+        servicioRutas.IniciarNuevaSalida(solicitud.Hora);
+    }
+    catch (ArgumentException error)
+    {
+        return Results.BadRequest(error.Message);
+    }
+    return Results.Ok(EstadoSede());
+}
+app.MapPost("/api/entregas/nueva-salida", NuevaSalida);
+app.MapPost("/api/entregas/nuevasalida", NuevaSalida);   // alias, ver nota abajo
 
 app.Run();
 
@@ -178,3 +249,30 @@ static T[] Agregar<T>(T[] elementos, T elemento)
     arreglo.Agregar(elemento);
     return arreglo.AArreglo();
 }
+
+object EstadoSede() => new
+{
+    sede,
+    id,
+    puerto,
+    nombre = ubicacionSede,                       // el nombre que usa el grafo
+    ubicacionActualVehiculo = servicioRutas.UbicacionActualVehiculo,
+    tiempoAcumuladoRecorrido = servicioRutas.TiempoAcumuladoMinutos,
+    horaSalida = servicioRutas.HoraSalida
+};
+
+// Devuelve solo los pedidos en estado "Pendiente" (arreglos nativos, sin LINQ)
+static Pedido[] FiltrarPendientes(Pedido[] todos)
+{
+    int cantidad = 0;
+    foreach (Pedido p in todos)
+        if (p.Estado == "Pendiente") cantidad++;
+
+    Pedido[] resultado = new Pedido[cantidad];
+    int k = 0;
+    foreach (Pedido p in todos)
+        if (p.Estado == "Pendiente") resultado[k++] = p;
+    return resultado;
+}
+
+record NuevaSalidaSolicitud(int Hora);

@@ -1,6 +1,5 @@
 using System.Text.Json;
 using ConviTEC.Models;
-using ProyectoDatos2.Models;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 

@@ -7,7 +7,9 @@ using System;
 using System.Diagnostics.Contracts;
 using System.Globalization;
 using System.Runtime.ExceptionServices;
+using ConviTEC.Models;
 
+namespace ConviTEC.Structures;
 public class NodoAVL
 {
     public Producto producto;

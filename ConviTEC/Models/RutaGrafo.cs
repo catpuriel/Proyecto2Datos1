@@ -4,6 +4,7 @@
         ahorita no tiene ninguna funcionalidad real, por como esta estructurado
         el proyecto, habra que ver si se deja o se quita para las versiones posteriores
 */
+namespace ConviTEC.Models;
 public class RutaGrafo
 {
     public string Id { get; set; }

@@ -1,7 +1,7 @@
 // Clase que representa un producto del catálogo
 
 using System;
-
+namespace ConviTEC.Models;
 
 public class Producto
 {

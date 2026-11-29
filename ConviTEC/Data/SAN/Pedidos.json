@@ -1,10 +1,6 @@
 [
-{
-    "id": "P001",
-    "estado": "Pendiente",
-    "sedeOrigen": "LIB",
-    "destino": "Heredia",
-    "detalles": [],
-    "sedesParticipantes": []
-}
+  { "id": "T1", "estado": "Pendiente", "sedeOrigen": "SAN", "destino": "Heredia",
+    "detalles": [ { "codigoProducto": "AA01", "cantidad": 2, "precioUnitario": 700 } ] },
+  { "id": "T2", "estado": "Pendiente", "sedeOrigen": "SAN", "destino": "Cartago",
+    "detalles": [ { "codigoProducto": "AA02", "cantidad": 1, "precioUnitario": 800 } ] }
 ]
