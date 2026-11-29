@@ -10,11 +10,6 @@
   <ItemGroup>
     <Compile Remove="ConviTEC\**" />
     <None Remove="ConviTEC\**" />
-    <!-- CAMBIAR DESPUES!!!!!!!!!!!!!!!!!
-          VOY A IGNORAR POR AHORITA ArbolAVL.cs PORQUE ESTA DANDO ERROR
-          AL COMPILAR Y NECESITO SEGUIR HACIENDO PRUEBAS, JORDANNY POR FAVOR
-          LEER ESTO GRACIAS, VOY A DEJAR UN COMENTARIO EN EL ARCHIVO TAMBIEN -->
-    <Compile Remove="Structures\ArbolAVL.cs" />
     <Compile Include="ConviTEC\Models\Pedidos.cs" />
     <Compile Include="ConviTEC\Models\DetallesPedido.cs" />
     <None Update="Data\rutas.json" CopyToOutputDirectory="PreserveNewest" /> 
