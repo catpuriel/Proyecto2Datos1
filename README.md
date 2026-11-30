@@ -1,75 +1,239 @@
-# Proyecto 2 De Algoritmos y Estructuras de Datos I : ConviTEC | Rama: `feature/paso3-logica-local`
+# ConviTEC
 
-## Algorithms ->
-### **Dijkstra.cs:**
-El archivo con la clase `Dijkstra`, que tiene toda la informacion y funcionalidades para encontrar la ruta mas cercana como el algoritmo estipula. Si no tiene una ruta, es inalcanzable, considerado como `Infinity`, y se llama por medio de:
-`Dijkstra.Run(Graph g, int source, out int[] dist, out int[] prev)`.
-Los out daran unas variables ya listas con: 
-- Los minutos minimos desde `source` hasta el lugar `i` (`dist[i]`) al final de la ejecucion de la funcion
-- Desde que lugar se viene para llegar a `i` (`prev[i]`)
+Proyecto de gestión local de pedidos e inventario para las sedes de ConviTEC.
+Incluye una API ASP.NET Core, persistencia en archivos JSON, cálculo de rutas
+con grafos y Dijkstra, y comunicación entre sedes mediante RabbitMQ.
 
-## ConviTEC ->
-### Web Builder, aunque hay cosas que si se utilizan y soy capaz de explicar, por ahora:
+## Requisitos
 
-## ConviTEC -> Models ->
-### **DetallesPedido.cs**
-Guarda los detalles de un pedido, como el `CodigoProducto`, `Cantidad`, `PrecioUnitario`, todos son getters y setters
+- Git
+- .NET 10 SDK
+- Docker con Docker Compose
 
-### **Pedidos.cs**
-Tiene la clase `Pedido`, con puros getters y setters. Ahorita se usa mas que todo el `Id`, `Destino`, y `DetallePedido[] Detalles`
-- `Id` guarda la ID unica del `Pedido`
-- `Destino` guarda el nombre del destino al que quiere llegar
-- `Detalles` guarda los detalles del pedido en un array de `DetallePedido[]`
+## Ejecutar el proyecto
 
-### Los demas aun no los utilizo (yo *Evan*), asi que espero una explicacion de *Fabricio*
+Los comandos siguientes se ejecutan desde la carpeta raíz del repositorio.
 
-## **Data -> rutas.json:**
-Informacion de todas las rutas disponibles dadas por el profe, en un listado `.json` mas facil de acceder
+### 1. Obtener el código
 
-## Models ->
-### **ExistenciaSede.cs:**
-Un `namespace` que representa la existencia de un producto en una sede
+```bash
+git clone <URL_DEL_REPOSITORIO>
+cd ProyectoDatos2
+```
 
-### **Producto.cs:**
-Un `namespace` que representa un producto del catalogo
+Si ya tiene el repositorio, entre a su carpeta y actualice la rama:
 
-### **RutaGrafo.cs:**
-Una clase meramente usada como modelo de datos. Representa una fila de la tabla de rutas del enunciado como `string id, string origen, string destino, int tiempo` (por ejemplo `R08, San José, Cartago, 45`) y no tiene logica, solo guarda esos datos.
+```bash
+git switch develop
+git pull origin develop
+```
 
-## SeedsJSON ->
-### Aqui se pueden encontrar los catalogos de cada sede, junto con el `globalStock`.
+### 2. Configurar y arrancar RabbitMQ
 
-## Services ->
-### **RoutingService.cs**
-Toma un `Graph grafo` y un `string sede`, si no existe dice que no existe y termina. Si existe: pone la `UbicacionActualVehiculo` en la sede, el `TiempoAcumuladoMinutos` en 0, asigna su `grafo` y su `sede`, y su `HoraSalida` a las 11:00 a.m.
+El archivo `compose.yaml` obtiene usuario y contraseña de un archivo `.env` en
+la raíz del repositorio. Cree ese archivo localmente:
 
-Ahora tambien toma en cuenta `Pedido` de *Fabricio*, asi que tiene `CalcularSiguienteEntrega`, que, de la lista de pedidos, saca el mas cercano y entrega todo lo que haya pendiente ahi, retorna los `entregados` como un array de `Pedido[]`
+```dotenv
+RABBITMQ_USER=convitec
+RABBITMQ_PASSWORD=cambie_esta_clave_local
+```
 
-Antes de hacer una salida, debe chequear que sea a las 11am o las 3pm, y luego cambia su `HoraSalida`, su `UbicacionActualVehiculo` en la sede y el `TiempoAcumuladoMinutos` de vuelta a 0
+Use una contraseña propia para el entorno local y no comparta ni suba `.env` al
+repositorio. El archivo está excluido por `.gitignore`.
 
-Para revisar si un `string destino` es alcanzable desde un `string origen`, hace `Dijkstra.Run(...)` y si da `Infinity`, da `false`, si no, da `true`
+Arranque RabbitMQ:
 
-Para `MoverA(...)` un lugar dado por `string destino`, el vehiculo debe sumar ese tiempo, ir a la nueva ubicacion y devolver `true` o devolver `false` si no pudo
+```bash
+docker compose up -d
+docker compose ps
+```
 
-## Structures ->
-### **ArbolAVL.cs:**
-El archivo encargado de la realizacion de un ArbolAVL para organizacion de productos. Tiene opciones para insercion, rotaciones `RR, LL, RL, LR`, da el `balance` de los nodos y la `altura`. Ahorita mismo no compila adecuadamente, asi que se ignora temporalmente por el .csproj hasta una resolucion de problemas
+El contenedor publica AMQP en `localhost:5672` y la consola de administración
+solo en el equipo local, en <http://localhost:15672>. Inicie sesión con el
+usuario y la contraseña definidos en `.env`.
 
-### **Graph.cs:**
-El archivo con la clase `Graph` estructural para la creacion de los grafos utilizados en el proyecto. Tiene dos diferentes constructores:
-- `Graph LoadFromJson(string path)`
-- `Graph(int capacity = 2)`
+Para detener RabbitMQ sin borrar sus datos:
 
-Los grafos tienen varios metodos, como:
-- `AddVertex(string name)`: Retorna el indice del vertice, si ya existia o lo crea y retorna su indice asignado
-- `AddEdge(string a, string b, int minutes)`: Crea un camino entre dos vertices, con peso minutes, utiliza `AddVertex` para añadirlos en caso de que no existan y que no reviente, modifica la matriz del grafo para tomar en cuenta el nuevo tiempo entre esos dos vertices
-- `resize()`: Se llama automaticamente si se llega a la capacidad maxima del grafo, crea una nueva lista y una nueva matriz del doble del tamaño para guardar todos los datos viejos ahi y los nuevos datos que entren
+```bash
+docker compose down
+```
 
-## wwwroot ->
-### Base para la Pagina Web
+No agregue `-v` si desea conservar los datos persistidos del broker.
 
-## **Program.cs:**
-Actualmente utilizado unicamente para pruebas relacionadas al algoritmo `Dijkstra`, las funcionalidades de los grafos y el calculo de los siguientes pedidos
+### 3. Restaurar y compilar
 
-## **ConviTEC.Graphs.csproj:**
-El archivo .csproj que toma en consideracion las rutas de la carpeta Data para `LoadFromJson(route)` e ignora la carpeta ConviTEC para no tomar en cuenta el `.csproj` de esa carpeta, excepto que si toma en cuenta los `Models` `DetallesPedido.cs` y `Pedidos.cs`. Ignora temporalmente la estructura de `ArbolAVL.cs`, porque no se utiliza y da problemas de compilacion en la ultima prueba.
+```bash
+dotnet restore ConviTEC/ConviTEC.csproj
+dotnet build ConviTEC/ConviTEC.csproj
+```
+
+### 4. Iniciar una sede
+
+La API requiere los argumentos `--sede`, `--id` y `--port`, además de las
+variables de entorno de RabbitMQ. En Bash, configure las mismas credenciales
+que escribió en `.env` y ejecute la sede:
+
+```bash
+export RABBITMQ_HOST=localhost
+export RABBITMQ_USER=convitec
+export RABBITMQ_PASSWORD='cambie_esta_clave_local'
+dotnet run --project ConviTEC/ConviTEC.csproj -- --sede LIB --id LIB --port 5001
+```
+
+`docker compose` lee `.env`, pero la aplicación .NET no lo carga por sí sola;
+por eso se exportan las variables en la terminal que ejecuta la API. Si se
+cierra esa terminal o se abre otra para ejecutar otra sede, vuelva a
+configurarlas en esa terminal.
+
+Identificadores de sede soportados: `LIB` (Liberia), `ALA` (Alajuela), `SJ` o
+`SAN` (San José), y `LIM` (Limón). Para ejecutar varias sedes, abra una terminal
+por sede, repita las exportaciones y use un puerto distinto, por ejemplo:
+
+```bash
+dotnet run --project ConviTEC/ConviTEC.csproj -- --sede ALA --id ALA --port 5002
+```
+
+La API escucha en `http://localhost:<puerto>`. La página estática se sirve en
+la raíz. Puede comprobar que la sede inició correctamente con:
+
+```bash
+curl http://localhost:5001/api/sede/info
+```
+
+### 5. Probar los endpoints
+
+Los ejemplos usan Liberia en el puerto `5001`. En el JSON de inventario actual
+de `LIB` no hay existencias; agregue una existencia antes de crear un pedido
+válido:
+
+```bash
+curl -X POST http://localhost:5001/api/inventario/local \
+  -H 'Content-Type: application/json' \
+  -d '{"idSede":"LIB","producto":"P001","cantidad":10}'
+```
+
+Crear un pedido. El destino debe ser alcanzable desde la sede según
+`Data/rutas.json` y debe haber suficiente inventario:
+
+```bash
+curl -X POST http://localhost:5001/api/pedidos \
+  -H 'Content-Type: application/json' \
+  -d '{"destino":"Cañas","detalles":[{"codigoProducto":"P001","cantidad":2,"precioUnitario":1500}]}'
+```
+
+La respuesta contiene el ID asignado al pedido. Úselo para registrar la
+entrega y generar la venta:
+
+```bash
+curl -X POST http://localhost:5001/api/pedidos/ID_DEL_PEDIDO/entregar
+```
+
+Consultar inventario y ventas:
+
+```bash
+curl http://localhost:5001/api/inventario/local
+curl http://localhost:5001/api/ventas
+```
+
+Probar un mensaje dirigido a otra sede (el identificador de destino debe ser
+`LIB`, `ALA`, `SJ` o `LIM`):
+
+```bash
+curl -X POST http://localhost:5001/api/prueba-mensaje/ALA
+```
+
+El mensaje y las actualizaciones de inventario recibidas se muestran en la
+consola de la API.
+
+### Ejecutar sedes en varias computadoras
+
+Cada computadora puede ejecutar una sede y conectarse al mismo broker RabbitMQ.
+Elija una computadora para hospedar RabbitMQ; las demás necesitan acceso de red
+a esa computadora.
+
+1. En la computadora anfitriona, siga los pasos de configuración de `.env` y
+   arranque el broker con `docker compose up -d`.
+2. Averigüe la dirección IP privada de esa computadora en la red local y
+   permita conexiones entrantes al puerto `5672` en su firewall. Comparta la
+   dirección solo con los equipos que deben conectarse. El panel de
+   administración en `15672` permanece limitado al equipo anfitrión.
+3. En cada computadora que ejecute una sede, configure las mismas credenciales
+   que usa RabbitMQ y establezca `RABBITMQ_HOST` con la IP o el nombre del
+   equipo anfitrión. Por ejemplo, si el broker está en `192.168.1.50`:
+
+   ```bash
+   export RABBITMQ_HOST=192.168.1.50
+   export RABBITMQ_USER=convitec
+   export RABBITMQ_PASSWORD='la_misma_clave_configurada_en_el_broker'
+   ```
+
+4. Inicie una sede distinta en cada equipo, usando sus identificadores
+   (`LIB`, `ALA`, `SJ` o `LIM`) y el puerto local que corresponda:
+
+   ```bash
+   dotnet run --project ConviTEC/ConviTEC.csproj -- --sede ALA --id ALA --port 5002
+   ```
+
+   No use `localhost` como `RABBITMQ_HOST` en las computadoras cliente:
+   `localhost` siempre se refiere a la propia computadora. El puerto de la API
+   se usa localmente en cada equipo; actualmente la API escucha solo en
+   `localhost`, por lo que otros equipos no pueden llamar directamente a sus
+   endpoints.
+
+Esta configuración habilita la conexión al broker compartido, pero no equivale
+a una coordinación completa de pedidos entre sedes. Actualmente, los mensajes
+recibidos se muestran en la consola y las actualizaciones difundidas no
+modifican automáticamente el inventario de las otras sedes. Además, cada sede
+guarda sus pedidos, ventas e inventario en archivos locales de su propia
+computadora.
+
+### Endpoints disponibles en esta rama
+
+| Método | Ruta | Función |
+|---|---|---|
+| `GET` | `/` | Confirma que la API está funcionando. |
+| `GET` | `/api/sede/info` | Devuelve nombre, identificador y puerto de la sede activa. |
+| `GET` | `/api/inventario/local` | Consulta el inventario de la sede activa. |
+| `POST` | `/api/inventario/local` | Agrega o actualiza una existencia local, persiste el JSON y publica una actualización global en RabbitMQ. |
+| `POST` | `/api/pedidos` | Valida y registra un pedido como pendiente o rechazado, según sus datos, la ruta y el stock local. |
+| `POST` | `/api/pedidos/{pedidoId}/entregar` | Mueve el vehículo por la ruta, marca el pedido entregado y registra una venta con tiempo de traslado. |
+| `GET` | `/api/ventas` | Consulta las ventas registradas en la sede activa. |
+| `POST` | `/api/ventas` | Registra una venta enviada por el cliente, si su ID no está repetido. |
+| `POST` | `/api/prueba-mensaje/{sedeDestino}` | Envía un mensaje de prueba a la cola de la sede indicada. |
+
+### Funcionalidades implementadas
+
+- API web ASP.NET Core con selección de sede por argumentos de línea de comando.
+- Inventario, pedidos y ventas independientes por sede, guardados como archivos
+  JSON bajo `ConviTEC/Data/<ID_SEDE>/`.
+- Validación de pedidos: productos, cantidades, precios, destino alcanzable y
+  existencias locales suficientes.
+- Cálculo de rutas y tiempos con un grafo cargado desde `Data/rutas.json` y el
+  algoritmo de Dijkstra.
+- Registro de la entrega y creación de una venta relacionada, incluyendo
+  monto total y tiempo de traslado.
+- Servicio de estadísticas de ventas (`StatsService`); todavía no está
+  conectado a una ruta HTTP en esta rama.
+- RabbitMQ con un exchange directo para mensajes entre sedes y un exchange
+  `fanout` para difundir actualizaciones de inventario.
+- Página estática básica servida desde `ConviTEC/wwwroot`.
+
+**Alcance actual:** la validación del pedido consulta el stock local, pero no
+lo reserva ni lo descuenta. Los consumidores RabbitMQ imprimen los mensajes y
+actualizaciones recibidos; la coordinación de reservas entre sedes no está
+implementada en este flujo.
+
+La página incluye elementos visuales que todavía llaman a rutas no presentes
+en la API de esta rama. Para probar las operaciones listadas arriba, use las
+rutas API indicadas en la tabla.
+
+## Datos y solución de problemas
+
+- No borre los archivos de `ConviTEC/Data/<ID_SEDE>/` si desea conservar el
+  historial local.
+- Si la API indica que faltan `RABBITMQ_USER` o `RABBITMQ_PASSWORD`, exporte
+  esas variables en la terminal desde la que inicia `dotnet run`.
+- Si no puede conectar con RabbitMQ, compruebe `docker compose ps`, que el
+  contenedor esté saludable y que `RABBITMQ_HOST=localhost`.
+- Los nombres de destinos deben coincidir con los del grafo; por ejemplo,
+  `San José`, `Alajuela`, `Cañas` y `Limón`.
