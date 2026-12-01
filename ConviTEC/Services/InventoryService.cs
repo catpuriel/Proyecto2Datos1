@@ -10,6 +10,7 @@ public class InventoryService
     private string idSedeLocal;
     private string rutaInventarioLocal;
     private readonly object candado = new(); // Para manejo seguro de multiples peticiones
+    private ArregloDinamico<ReservaTemporal> reservasActivas = new(); // Almacena las reservas temporales activa
 
     public InventoryService(string idSede, string rutaInventarioLocal, string rutaGlobalStock, string? carpetaBaseData = null)
     {
@@ -32,6 +33,15 @@ public class InventoryService
 
         catalogoGlobal = CargarCatalogoGlobalCruzado(rutaGlobalStock, carpetaData);
     }
+
+    // -- Clases internas --
+
+    private class ReservaTemporal
+    {
+        public string Codigo { get; set; } = string.Empty;
+        public int CantidadReservada { get; set; }
+    }
+
 
     // -- Metodos publicos --
 
@@ -72,13 +82,13 @@ public class InventoryService
 
     // Metodos con sobrecarga para mantener espejo de memoria actualizado
     // Valida los valores dados de entrada
-    public void ActualizarEspejoGlobal(string idSede, string codigoProducto, int nuevaCantidad)
+    public void AplicarActualizacionGlobal(string sedeId, string codigo, int nuevoStock)
     {
-        if (string.IsNullOrWhiteSpace(idSede) || string.IsNullOrWhiteSpace(codigoProducto))
+        if (string.IsNullOrWhiteSpace(sedeId) || string.IsNullOrWhiteSpace(codigo))
         {
             return;
         }
-        if (nuevaCantidad < 0)
+        if (nuevoStock < 0)
         {
             return;
         }
@@ -87,9 +97,9 @@ public class InventoryService
         {
             foreach (var productoGlobal in catalogoGlobal)
             {
-                if (string.Equals(productoGlobal.Codigo, codigoProducto.Trim(), StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(productoGlobal.Codigo, codigo.Trim(), StringComparison.OrdinalIgnoreCase))
                 {
-                    ActualizarCantidadEnArregloSedes(productoGlobal, idSede.Trim().ToUpperInvariant(), nuevaCantidad);
+                    ActualizarCantidadEnArregloSedes(productoGlobal, sedeId.Trim().ToUpperInvariant(), nuevoStock);
                     break;
                 }
             }
@@ -97,11 +107,11 @@ public class InventoryService
     }
 
     // Sobrecarga para RabbitMQ
-    public void ActualizarEspejoGlobal(ExistenciaSede existencia)
+    public void AplicarActualizacionGlobal(ExistenciaSede existencia)
     {
         if (existencia != null)
         {
-            ActualizarEspejoGlobal(existencia.IdSede, existencia.Producto, existencia.Cantidad);
+            AplicarActualizacionGlobal(existencia.IdSede, existencia.Producto, existencia.Cantidad);
         }
     }
 
@@ -152,7 +162,7 @@ public class InventoryService
             PersistenceService.Guardar(rutaInventarioLocal, arbolInventarioLocal.ArbolInOrder());
 
             //Actualizar el espejo
-            ActualizarEspejoGlobal(idSedeLocal, productoLocal.Codigo, productoLocal.CantidadLocal);
+            AplicarActualizacionGlobal(idSedeLocal, productoLocal.Codigo, productoLocal.CantidadLocal);
 
             return new ExistenciaSede
             {
@@ -171,8 +181,9 @@ public class InventoryService
 
         lock (candado)
         {
-            Producto? productoLocal = arbolInventarioLocal.Buscar(codigo.Trim().ToUpperInvariant());
-            return productoLocal != null && productoLocal.CantidadLocal >= cantidadRequerida;
+            string codigoNorm = codigo.Trim().ToUpperInvariant();
+            Producto? productoLocal = arbolInventarioLocal.Buscar(codigoNorm);
+            return productoLocal != null && productoLocal.CantidadLocal - ObtenerCantidadReservada(codigoNorm) >= cantidadRequerida;
         }
     }
 
@@ -197,7 +208,7 @@ public class InventoryService
             {
                 throw new KeyNotFoundException($"El producto {codigoNorm} no existe en el inventario local.");
             }
-            if (productoLocal.CantidadLocal < cantidadDescontar)
+            if (productoLocal.CantidadLocal - ObtenerCantidadReservada(codigoNorm) < cantidadDescontar)
             {
                 throw new InvalidOperationException($"Stock local insuficiente para {codigoNorm} (Disponible: {productoLocal.CantidadLocal})");
             }
@@ -210,7 +221,7 @@ public class InventoryService
 
             // Actualizar espejo
 
-            ActualizarEspejoGlobal(idSedeLocal, productoLocal.Codigo, productoLocal.CantidadLocal);
+            AplicarActualizacionGlobal(idSedeLocal, productoLocal.Codigo, productoLocal.CantidadLocal);
 
             // Retornar existencia
 
@@ -220,6 +231,181 @@ public class InventoryService
                 Producto = productoLocal.Codigo,
                 Cantidad = productoLocal.CantidadLocal
             };
+        }
+    }
+
+    public bool ReservarStockTemporal(string codigo, int cantidad)
+    {
+        if (string.IsNullOrWhiteSpace(codigo) || cantidad <= 0)
+        {
+            return false;
+        }
+
+        lock (candado)
+        {
+            // Obtener producto a partir de codigo
+            string codigoNorm = codigo.Trim().ToUpperInvariant();
+
+            Producto? productoLocal = arbolInventarioLocal.Buscar(codigoNorm);
+
+            if (productoLocal == null)
+            {
+                return false;
+            }
+
+            // Cantidad disponible por diferencia
+            int disponible = productoLocal.CantidadLocal - ObtenerCantidadReservada(codigoNorm);
+
+            if (disponible < cantidad)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < reservasActivas.Cantidad; i++)
+            {
+                ReservaTemporal r = reservasActivas.Obtener(i);
+                if (codigoNorm == r.Codigo)
+                { //Sumar a registro de reserva
+                    r.CantidadReservada += cantidad;
+                    return true;
+                }
+            }
+            //Crear una nueva reserva
+            reservasActivas.Agregar(new ReservaTemporal
+            {
+                Codigo = codigoNorm,
+                CantidadReservada = cantidad
+            });
+            return true;
+        }
+    }
+
+    // Retorna una lista con la cantidad de existencias de cada producto en la sede
+    public ExistenciaSede[] ObtenerExistenciasLocales()
+    {
+        lock (candado)
+        {
+            Producto[] productos = arbolInventarioLocal.ArbolInOrder();
+            ExistenciaSede[] existencias = new ExistenciaSede[productos.Length];
+
+            for (int i = 0; i < productos.Length; i++)
+            {
+                Producto p = productos[i];
+                int disponible = p.CantidadLocal - ObtenerCantidadReservada(p.Codigo);
+
+                existencias[i] = new ExistenciaSede
+                {
+                    IdSede = idSedeLocal,
+                    Producto = p.Codigo,
+                    Cantidad = disponible > 0 ? disponible : 0
+                };
+            }
+
+            return existencias;
+        }
+    }
+
+    public ExistenciaSede ConfirmarReserva(string codigo, int cantidad)
+    {
+        if (string.IsNullOrWhiteSpace(codigo))
+        {
+            throw new ArgumentException("El código del producto es obligatorio.");
+        }
+        if (cantidad <= 0)
+        {
+            throw new ArgumentException("La cantidad a descontar debe ser mayor que 0.");
+        }
+
+        lock (candado)
+        {
+            string codigoNorm = codigo.Trim().ToUpperInvariant();
+
+            //Obtiene el producto a partir del código y realiza validación
+            Producto? productoLocal = arbolInventarioLocal.Buscar(codigoNorm);
+
+            if (productoLocal == null || productoLocal.CantidadLocal < cantidad)
+            {
+                throw new InvalidOperationException($"La cantidad de producto local es inferior a la solicitada");
+            }
+
+            bool reservaEncontrada = false;
+
+
+            for (int i = 0; i < reservasActivas.Cantidad; i++)
+            {
+                ReservaTemporal reserva = reservasActivas.Obtener(i);
+                if (codigoNorm == reserva.Codigo)
+                {
+                    reservaEncontrada = true;
+                    if (reserva == null || reserva.CantidadReservada < cantidad)
+                    {
+                        throw new InvalidOperationException($"La cantidad reservada es inferior a la cantidad solicitado");
+                    }
+
+                    reserva.CantidadReservada -= cantidad;
+
+                    // Eliminar reserva si llega a 0
+                    if (reserva.CantidadReservada == 0)
+                    {
+                        reservasActivas.Eliminar(i);
+                    }
+
+                    break;
+                }
+            }
+
+            if (!reservaEncontrada)
+            {
+                throw new InvalidOperationException($"No existe una reserva activa para el producto {codigoNorm}.");
+            }
+
+
+            // Descontar del arbol AVL
+            productoLocal.CantidadLocal -= cantidad;
+
+            // Guardado de persistencia
+            PersistenceService.Guardar(rutaInventarioLocal, arbolInventarioLocal.ArbolInOrder());
+
+            // Actualizar espejo
+            AplicarActualizacionGlobal(idSedeLocal, productoLocal.Codigo, productoLocal.CantidadLocal);
+
+            // Retorno de la existencia
+            return new ExistenciaSede
+            {
+                IdSede = idSedeLocal,
+                Producto = productoLocal.Codigo,
+                Cantidad = productoLocal.CantidadLocal
+            };
+        }
+
+    }
+
+    public void LiberarReserva(string codigo, int cantidad)
+    {
+        if (string.IsNullOrWhiteSpace(codigo) || cantidad <= 0)
+        {
+            return;
+        }
+
+        lock (candado)
+        {
+
+            string codigoNorm = codigo.Trim().ToUpperInvariant();
+
+            for (int i = 0; i < reservasActivas.Cantidad; i++)
+            {
+                ReservaTemporal r = reservasActivas.Obtener(i);
+                if (codigoNorm == r.Codigo)
+                {
+                    r.CantidadReservada -= cantidad;
+
+                    if (r.CantidadReservada <= 0)
+                    {
+                        reservasActivas.Eliminar(i);
+                    }
+                    break;
+                }
+            }
         }
     }
 
@@ -343,5 +529,20 @@ public class InventoryService
             }
         }
         return null;
+    }
+
+    // Metodo auxiliar para obtener la cantidad de un producto segun su codigo
+
+    private int ObtenerCantidadReservada(string codigoNorm)
+    {
+        for (int i = 0; i < reservasActivas.Cantidad; i++)
+        {
+            ReservaTemporal r = reservasActivas.Obtener(i);
+            if (string.Equals(r.Codigo, codigoNorm, StringComparison.OrdinalIgnoreCase))
+            {
+                return r.CantidadReservada;
+            }
+        }
+        return 0;
     }
 }
