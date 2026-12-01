@@ -14,7 +14,7 @@ public class InventoryService
     public InventoryService(string idSede, string rutaInventarioLocal, string rutaGlobalStock, string? carpetaBaseData = null)
     {
         // Guardar datos de la sede local
-        this.idSedeLocal = idSede;
+        this.idSedeLocal = idSede.Trim().ToUpperInvariant();
         this.rutaInventarioLocal = rutaInventarioLocal;
 
 
@@ -28,16 +28,17 @@ public class InventoryService
 
         // Cargar copia del catalogo global y stocks
 
-        catalogoGlobal = CargarCatalogoGlobalCruzado("Data");
+        string carpetaData = carpetaBaseData ?? Path.GetDirectoryName(rutaGlobalStock) ?? "Data";
+
+        catalogoGlobal = CargarCatalogoGlobalCruzado(rutaGlobalStock, carpetaData);
     }
 
     // -- Métodos privados --
 
     // Metodo para cargar el catalogo global desde stockGlobal, e informacion adicional de cada producto
-    private Producto[] CargarCatalogoGlobalCruzado(string carpetaData)
+    private Producto[] CargarCatalogoGlobalCruzado(string rutaGlobal, string carpetaData)
     {
         // 1. Cargamos el esqueleto de los 20 productos desde Data/globalStock.json
-        string rutaGlobal = Path.Combine(carpetaData, "globalStock.json");
         Producto[] catalogo = PersistenceService.Cargar<Producto>(rutaGlobal);
 
         // Aseguramos que cada ExistenciaSede tenga asignado el código del producto
@@ -110,7 +111,7 @@ public class InventoryService
         {
             for (int i = 0; i < producto.StockGlobal.Length; i++)
             {
-                if (producto.StockGlobal[i].IdSede == carpetaSede)
+                if (string.Equals(producto.StockGlobal[i].IdSede, carpetaSede, StringComparison.OrdinalIgnoreCase))
                 {
                     producto.StockGlobal[i].Cantidad = cantidad;
                     producto.StockGlobal[i].Producto = producto.Codigo;
