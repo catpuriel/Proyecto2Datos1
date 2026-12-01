@@ -136,14 +136,14 @@ app.MapPost("/api/pedidos", async (Pedido nuevoPedido) =>
             servicioStockGlobal,
             rabbit,
             Path.Combine(carpetaDatos, "Pedidos.json"),
-            destino => servicioRutas.EsDestinoAlcanzable(
+            destino => servicioRutas.ExplicarDestinoInalcanzable(
                 ubicacionSede,
                 destino));
         // Un pedido pendiente significa que todas las sedes necesarias
         // aceptaron reservar su parte.
         return nuevoPedido.Estado == "Pendiente"
             ? Results.Ok(nuevoPedido)
-            : Results.BadRequest(nuevoPedido);
+            : Results.Text(nuevoPedido.MotivoRechazo, "text/plain; charset=utf-8", statusCode: 400);
     }
     catch (InvalidOperationException error)
     {
@@ -230,6 +230,8 @@ app.MapPost("/api/pedidos/{pedidoId}/entregar", async (string pedidoId) =>
         {
             // Si el viaje no se puede hacer, libera las reservas en las sedes proveedoras.
             await OrderService.CancelarReservasDePedidoAsync(pedido, id, rabbit);
+            pedido.MotivoRechazo = servicioRutas.ExplicarDestinoInalcanzable(
+            servicioRutas.UbicacionActualVehiculo, pedido.Destino) ?? "No hay ruta alcanzable.";
             pedido.Estado = "Rechazado";
             PersistenceService.Guardar(Path.Combine(carpetaDatos, "Pedidos.json"),pedidos);
             return Results.BadRequest("No hay ruta alcanzable; se liberaron las reservas.");
@@ -292,6 +294,7 @@ app.MapPost("/api/entregas/siguiente", async () =>
                 foreach (Pedido pendiente in pendientes)
                 {
                     await OrderService.CancelarReservasDePedidoAsync(pendiente,id,rabbit);
+                    pendiente.MotivoRechazo = "No hay ruta alcanzable desde la ubicación actual del vehículo.";
                     pendiente.Estado = "Rechazado";
                 }
                 PersistenceService.Guardar(Path.Combine(carpetaDatos, "Pedidos.json"),pedidos);

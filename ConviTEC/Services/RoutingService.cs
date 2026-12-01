@@ -44,17 +44,27 @@ public class RoutingService
         TiempoAcumuladoMinutos = 0;
     }
 
-    // ¿Se puede llegar de origen a destino? (false si alguno no existe)
+    // ¿Se puede llegar de origen a destino? (false si alguno no existe) (ahora utiliza ExplicarDestinoInalcanzable)
+    // Como ExplicarDestinoInalcanzable devuelve null si se puede alcanzar, aqui se toma en cuenta eso, si la salida
+    // de la funcion es null, da true, si es diferente de null, da false, o sea: si da el motivo, da false
     public bool EsDestinoAlcanzable(string origen, string destino)
     {
-        int o = grafo.IndexOf(origen); //saca el indice del origen
-        int d = grafo.IndexOf(destino); //indice del destino
-        if (o == -1 || d == -1) return false; //si alguno directamente no existe da false
+        return ExplicarDestinoInalcanzable(origen, destino) == null;
+    }
 
-        //Se corre Dijkstra en el grafo, origen en o, luego se retorna true o false,
-        //false si es Inifinty (no se puede llegar), true si se puede llegar
+    // Devuelve null si se puede llegar al destino; si no, el motivo en texto claro
+    public string? ExplicarDestinoInalcanzable(string origen, string destino)
+    {
+        int o = grafo.IndexOf(origen);
+        int d = grafo.IndexOf(destino);
+        if (o == -1) return $"La sede '{origen}' no existe en la red de distribución.";
+        if (d == -1) return $"El destino '{destino}' no existe en la red de distribución.";
+
         Dijkstra.Run(grafo, o, out int[] dist, out int[] prev);
-        return dist[d] != Dijkstra.Infinity;
+        if (dist[d] == Dijkstra.Infinity)
+            return $"No hay ruta desde la sede '{grafo.GetName(o)}' hasta '{grafo.GetName(d)}': no están conectados en la red de distribución.";
+
+        return null;
     }
 
     // Mueve el vehículo a un destino, sumando el tiempo, devuelve false si del todo no se puede

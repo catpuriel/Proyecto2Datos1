@@ -50,13 +50,13 @@ public static class OrderService
         GlobalStockService catalogoGlobal,
         RabbitMqService rabbit,
         string rutaArchivoPedidos,
-        Func<string, bool> destinoAlcanzable)
+        Func<string, string?> validarRuta)
     {
         ArgumentNullException.ThrowIfNull(pedido);
         ArgumentNullException.ThrowIfNull(historial);
         ArgumentNullException.ThrowIfNull(catalogoGlobal);
         ArgumentNullException.ThrowIfNull(rabbit);
-        ArgumentNullException.ThrowIfNull(destinoAlcanzable);
+        ArgumentNullException.ThrowIfNull(validarRuta);
         // Si el cliente no mandó ID, se genera uno para identificar las reservas.
         if (string.IsNullOrWhiteSpace(pedido.Id))
             pedido.Id = Guid.NewGuid().ToString();
@@ -68,10 +68,18 @@ public static class OrderService
         }
         pedido.SedeOrigen = sedeOrigen;
         // Antes de pedir stock se valida la forma del pedido y su destino.
-        if (!PedidoDistribuidoValido(pedido) ||
-            !destinoAlcanzable(pedido.Destino))
-        {
+        // Todo esto va ANTES de pedir reservas: si se rechaza aquí,
+        // ninguna sede apartó nada y no hay nada que liberar.
+        string? motivo;
+        if (!PedidoDistribuidoValido(pedido))
+            motivo = "El pedido necesita un destino y productos con código, cantidad mayor que 0 y precio válido.";
+        else
+            motivo = validarRuta(pedido.Destino);   // aquí entra tu Dijkstra
+
+        if (motivo is not null)
+        {  
             pedido.Estado = "Rechazado";
+            pedido.MotivoRechazo = motivo;
             return GuardarPedido(pedido, historial, rutaArchivoPedidos);
         }
         // Usa el catálogo solo para decidir a qué sedes preguntar.
@@ -82,6 +90,7 @@ public static class OrderService
         if (planes is null || planes.Length == 0)
         {
             pedido.Estado = "Rechazado";
+            pedido.MotivoRechazo = "Algún producto no está en el catálogo global o no hay stock global suficiente para cubrir el pedido.";
             return GuardarPedido(pedido, historial, rutaArchivoPedidos);
         }
         // Guarda cuáles sedes ya aceptaron, para poder cancelar sus reservas
@@ -89,6 +98,7 @@ public static class OrderService
         ReservaSedePlan[] reservasAceptadas = Array.Empty<ReservaSedePlan>();
         // Solo se vuelve true si todas las sedes aceptan y el pedido queda guardado.
         bool pedidoAceptadoYGuardado = false;
+        string motivoReserva = "Una de las sedes no pudo reservar su parte.";
         try
         {
             foreach (ReservaSedePlan plan in planes)
@@ -113,11 +123,15 @@ public static class OrderService
                 catch (TimeoutException)
                 {
                     // Sin respuesta dentro del límite, tratamos la reserva como fallida.
+                    motivoReserva = $"La sede {plan.SedeId} no respondió a tiempo.";
                     break;
                 }
                 // Si la sede rechaza, no se piden reservas a las siguientes.
                 if (respuesta.Tipo != "RESERVA_OK" || respuesta.Aceptada != true)
+                {
+                    motivoReserva = $"La sede {plan.SedeId} no pudo reservar su parte: {respuesta.MensajeRespuesta}";
                     break;
+                }
                 // Recordamos esta sede porque su reserva debe cancelarse
                 // si otra sede no puede aportar su parte.
                 reservasAceptadas = Agregar(reservasAceptadas, plan);
@@ -136,6 +150,7 @@ public static class OrderService
                 return nuevoHistorial;
             }
             // Una o más sedes no reservaron; el pedido queda rechazado.
+            pedido.MotivoRechazo = motivoReserva;
             pedido.Estado = "Rechazado";
             return GuardarPedido(pedido, historial, rutaArchivoPedidos);
         }
