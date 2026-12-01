@@ -1,3 +1,11 @@
+/*
+    Esta es la clase encargada de correr Dijkstra para encontrar los caminos mas cercanos
+    y tambien para la reconstruccion del camino
+*/
+
+using ConviTEC.Structures; //Usa Structures porque ahi esta Graph
+
+namespace ConviTEC.Algorithms; //Dijkstra en algorithms tiene su propio namespace, esta aqui
 public static class Dijkstra
 {
     public const int Infinity = int.MaxValue;   // significa "inalcanzable"

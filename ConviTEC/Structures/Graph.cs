@@ -1,4 +1,5 @@
 using System.Text.Json;
+namespace ConviTEC.Structures;
 public class Graph
 {
     public const int NoEdge = -1;   // no hay camino directo si esta en -1

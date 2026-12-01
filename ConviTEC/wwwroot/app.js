@@ -101,6 +101,21 @@ function verTab(idTab) {
     }
 
     document.getElementById(idTab).classList.remove("oculto");
+
+    if (!USE_MOCK) {
+        if (idTab === "catalogo") cargarCatalogo();
+        if (idTab === "inventario") cargarInventarioLocal();
+        if (idTab === "entregas") cargarPedidos();
+        if (idTab === "ventas") cargarEstadisticas();
+    }
+}
+
+function recargarTodo() {
+    cargarInfoSede();
+    cargarCatalogo();
+    cargarInventarioLocal();
+    cargarPedidos();
+    cargarEstadisticas();
 }
 
 // cambia la sede activa cuando estamos probando con datos mock
@@ -443,7 +458,7 @@ function hayRutaMock(nombreSede, destino) {
 }
 
 // valida y guarda un nuevo pedido (operacion #1)
-function confirmarPedido() {
+async function confirmarPedido() {
     let msg = document.getElementById("msg-pedido");
     let destino = document.getElementById("destino-pedido").value;
 
@@ -550,8 +565,58 @@ function confirmarPedido() {
         msg.style.color = "green";
         msg.textContent = "Pedido " + nuevoId + " confirmado hacia " + destino + " (sedes: " + sedesUsadas.join(", ") + ").";
     } else {
-        // TODO: llamar a POST /api/pedidos/crear
+        let detallesEnvio = [];
+        for (let i = 0; i < carritoActual.length; i++) {
+            detallesEnvio.push({
+                codigoProducto: carritoActual[i].codigo,
+                cantidad: carritoActual[i].cantidad,
+                precioUnitario: carritoActual[i].precioUnitario
+            });
+        }
+
+        let cuerpo = {
+            destino: destino,
+            sedeOrigen: sedeActual.id,
+            detalles: detallesEnvio,
+            sedesParticipantes: []
+        };
+
+        try {
+            let resp = await fetch("/api/pedidos", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(cuerpo)
+            });
+
+            if (resp.ok) {
+                let data = await resp.json();
+                carritoActual = [];
+                mostrarCarrito();
+                recargarTodo();
+
+                msg.style.color = "green";
+                msg.textContent = "Pedido " + (data.id || "") + " confirmado hacia " + destino + ".";
+            } else {
+                let textoError = await resp.text();
+                msg.style.color = "red";
+                msg.textContent = "Pedido rechazado: " + (textoError || "No hay ruta alcanzable o no hay suficiente stock.");
+                cargarPedidos();
+            }
+        } catch (err) {
+            msg.style.color = "red";
+            msg.textContent = "No se pudo conectar con /api/pedidos.";
+        }
     }
+}
+
+function calcularMontoDetalles(detalles) {
+    if (!detalles || detalles.length === 0) return 0;
+
+    let total = 0;
+    for (let i = 0; i < detalles.length; i++) {
+        total += (detalles[i].cantidad || 0) * (detalles[i].precioUnitario || 0);
+    }
+    return total;
 }
 
 // arma un texto cortito con los productos de un pedido
@@ -568,66 +633,91 @@ function resumirProductos(detalles) {
 }
 
 // llena las tablas de pedidos pendientes e historial (consultas #2 y #3)
-function cargarPedidos() {
+async function cargarPedidos() {
     let tbodyPend = document.getElementById("tbody-pendientes");
     let tbodyHist = document.getElementById("tbody-historial");
     tbodyPend.innerHTML = "";
     tbodyHist.innerHTML = "";
 
-    if (USE_MOCK) {
-        let cantPend = 0;
-        let cantHist = 0;
+    let pendientes = [];
+    let historial = [];
 
+    if (USE_MOCK) {
         for (let i = 0; i < pedidosMock.length; i++) {
             let p = pedidosMock[i];
-
-            // mostramos solo los pedidos registrados en la sede actual
             if (p.sedeOrigen !== sedeActual.id) {
                 continue;
             }
-
+            historial.push(p);
             if (p.estado === "Pendiente") {
-                tbodyPend.innerHTML +=
-                    "<tr>" +
-                    "<td>" + p.id + "</td>" +
-                    "<td>" + p.fecha + "</td>" +
-                    "<td>" + p.destino + "</td>" +
-                    "<td>" + resumirProductos(p.detalles) + "</td>" +
-                    "<td>₡" + p.montoTotal + "</td>" +
-                    "<td>" + p.estado + "</td>" +
-                    "</tr>";
-                cantPend++;
+                pendientes.push(p);
+            }
+        }
+    } else {
+        try {
+            let respPend = await fetch("/api/pedidos/pendientes");
+            if (respPend.ok) {
+                pendientes = await respPend.json();
             }
 
-            let sedesTxt = p.sedesParticipantes.length > 0 ? p.sedesParticipantes.join(", ") : "-";
-            let tiempoTxt = p.tiempoMin > 0 ? p.tiempoMin + " min" : "-";
+            let respHist = await fetch("/api/pedidos/historial");
+            if (respHist.ok) {
+                historial = await respHist.json();
+            }
+        } catch (err) {
+            tbodyPend.innerHTML = '<tr><td colspan="6" class="vacio">No se pudo conectar con /api/pedidos/pendientes.</td></tr>';
+            tbodyHist.innerHTML = '<tr><td colspan="7" class="vacio">No se pudo conectar con /api/pedidos/historial.</td></tr>';
+            return;
+        }
+    }
+
+    if (!pendientes || pendientes.length === 0) {
+        tbodyPend.innerHTML = '<tr><td colspan="6" class="vacio">No hay pedidos pendientes en esta sede.</td></tr>';
+    } else {
+        for (let i = 0; i < pendientes.length; i++) {
+            let p = pendientes[i];
+            let fecha = p.fecha || p.fechaCreacion || "-";
+            let monto = p.montoTotal !== undefined ? p.montoTotal : calcularMontoDetalles(p.detalles);
+
+            tbodyPend.innerHTML +=
+                "<tr>" +
+                "<td>" + (p.id || "-") + "</td>" +
+                "<td>" + fecha + "</td>" +
+                "<td>" + (p.destino || "-") + "</td>" +
+                "<td>" + resumirProductos(p.detalles) + "</td>" +
+                "<td>₡" + monto + "</td>" +
+                "<td>" + (p.estado || "-") + "</td>" +
+                "</tr>";
+        }
+    }
+
+    if (!historial || historial.length === 0) {
+        tbodyHist.innerHTML = '<tr><td colspan="7" class="vacio">Todavía no hay pedidos registrados en esta sede.</td></tr>';
+    } else {
+        for (let i = 0; i < historial.length; i++) {
+            let p = historial[i];
+            let fecha = p.fecha || p.fechaCreacion || "-";
+            let monto = p.montoTotal !== undefined ? p.montoTotal : calcularMontoDetalles(p.detalles);
+            let sedesTxt = (p.sedesParticipantes && p.sedesParticipantes.length > 0) ? p.sedesParticipantes.join(", ") : "-";
+            let tiempoVal = p.tiempoMin || p.tiempoTrasladoMinutos || 0;
+            let tiempoTxt = tiempoVal > 0 ? tiempoVal + " min" : "-";
 
             tbodyHist.innerHTML +=
                 "<tr>" +
-                "<td>" + p.id + "</td>" +
-                "<td>" + p.fecha + "</td>" +
-                "<td>" + p.destino + "</td>" +
+                "<td>" + (p.id || "-") + "</td>" +
+                "<td>" + fecha + "</td>" +
+                "<td>" + (p.destino || "-") + "</td>" +
                 "<td>" + sedesTxt + "</td>" +
-                "<td>₡" + p.montoTotal + "</td>" +
+                "<td>₡" + monto + "</td>" +
                 "<td>" + tiempoTxt + "</td>" +
-                "<td>" + p.estado + "</td>" +
+                "<td>" + (p.estado || "-") + "</td>" +
                 "</tr>";
-            cantHist++;
         }
-
-        if (cantPend === 0) {
-            tbodyPend.innerHTML = '<tr><td colspan="6" class="vacio">No hay pedidos pendientes en esta sede.</td></tr>';
-        }
-        if (cantHist === 0) {
-            tbodyHist.innerHTML = '<tr><td colspan="7" class="vacio">Todavía no hay pedidos registrados en esta sede.</td></tr>';
-        }
-    } else {
-        // TODO: conectar con GET /api/pedidos/pendientes y GET /api/pedidos/historial
     }
 }
 
 // simula el siguiente paso de entrega con Dijkstra (operacion #3)
-function calcularSiguienteEntrega() {
+async function calcularSiguienteEntrega() {
     let msg = document.getElementById("msg-ruta");
 
     if (USE_MOCK) {
@@ -685,13 +775,44 @@ function calcularSiguienteEntrega() {
         cargarPedidos();
         cargarEstadisticas();
     } else {
-        // TODO: llamar a POST /api/entregas/siguiente
+        try {
+            let resp = await fetch("/api/entregas/siguiente", { method: "POST" });
+            if (!resp.ok) {
+                let textoError = await resp.text();
+                msg.style.color = "red";
+                msg.textContent = "Error al calcular siguiente entrega: " + (textoError || resp.status);
+                return;
+            }
+
+            let data = await resp.json();
+
+            if (!data.hayEntrega) {
+                msg.style.color = "#444";
+                msg.textContent = data.mensaje || "No hay entregas pendientes.";
+            } else {
+                let ids = data.pedidosEntregados ? data.pedidosEntregados.join(", ") : "-";
+                msg.style.color = "green";
+                msg.textContent =
+                    "Ruta (Dijkstra): " + data.origen + " -> " + data.destino +
+                    " | Tramo: " + data.tramoMin + " min" +
+                    " | Acumulado: " + data.tiempoAcumuladoMin + " min" +
+                    " | Entregados: " + ids;
+            }
+
+            cargarInfoSede();
+            cargarPedidos();
+            cargarEstadisticas();
+        } catch (err) {
+            msg.style.color = "red";
+            msg.textContent = "No se pudo conectar con /api/entregas/siguiente.";
+        }
     }
 }
 
 // reinicia el vehiculo a la sede para la salida de las 11am o 3pm
-function nuevaSalida() {
+async function nuevaSalida(hora) {
     let msg = document.getElementById("msg-ruta");
+    let horaElegida = hora || 11;
 
     if (USE_MOCK) {
         sedeActual.ubicacionVehiculo = sedeActual.nombre;
@@ -699,9 +820,28 @@ function nuevaSalida() {
         actualizarHeaderSede();
 
         msg.style.color = "#1d3557";
-        msg.textContent = "Nueva salida iniciada desde " + sedeActual.nombre + " (tiempo reiniciado a 0 min).";
+        msg.textContent = "Nueva salida (" + horaElegida + ":00) iniciada desde " + sedeActual.nombre + " (tiempo reiniciado a 0 min).";
     } else {
-        // TODO: llamar a POST /api/entregas/nueva-salida
+        try {
+            let resp = await fetch("/api/entregas/nueva-salida", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ hora: horaElegida })
+            });
+
+            if (resp.ok) {
+                msg.style.color = "#1d3557";
+                msg.textContent = "Nueva salida (" + horaElegida + ":00) iniciada. Vehículo en la sede y tiempo en 0 min.";
+                cargarInfoSede();
+            } else {
+                let textoError = await resp.text();
+                msg.style.color = "red";
+                msg.textContent = "Error al reiniciar salida: " + (textoError || resp.status);
+            }
+        } catch (err) {
+            msg.style.color = "red";
+            msg.textContent = "No se pudo conectar con /api/entregas/nueva-salida.";
+        }
     }
 }
 
@@ -864,7 +1004,14 @@ async function cargarEstadisticas() {
     // pintar producto estrella
     if (mejorProd !== null) {
         let cod = mejorProd.codigoProducto || mejorProd.codigo || "";
-        let nom = mejorProd.nombre ? " - " + mejorProd.nombre : "";
+        let nombreEncontrado = mejorProd.nombre || "";
+        if (nombreEncontrado === "" && cod !== "") {
+            let prodInfo = buscarProductoMock(cod);
+            if (prodInfo !== null && prodInfo.nombre) {
+                nombreEncontrado = prodInfo.nombre;
+            }
+        }
+        let nom = nombreEncontrado ? " - " + nombreEncontrado : "";
         let uds = mejorProd.unidadesVendidas !== undefined ? mejorProd.unidadesVendidas : (mejorProd.unidades || 0);
         let ing = mejorProd.ingresosTotales !== undefined ? mejorProd.ingresosTotales : (mejorProd.ingresos || 0);
 

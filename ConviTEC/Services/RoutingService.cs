@@ -3,6 +3,10 @@
         el vehiculo, su ubicacion actual, tiempo acumulado y hora de salida que tiene que ser 11 o 15
 */
 using ConviTEC.Models; //ahora se usa la implementacion de fabricio
+using ConviTEC.Structures; //como se cambio a namespace, aqui se toma en cuenta
+using ConviTEC.Algorithms; //namespace del Dijkstra
+
+namespace ConviTEC.Services;
 public class RoutingService
 {
     private Graph grafo;

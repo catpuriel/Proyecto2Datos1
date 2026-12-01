@@ -10,6 +10,7 @@
     <header>
         <h1>ConviTEC</h1>
         <p id="info-sede">Sede: San José (SJ) | Vehículo en: San José | Tiempo recorrido: 0 min</p>
+        <button onclick="recargarTodo()">Actualizar</button>
 
         <!-- selector solo para probar las 4 sedes en modo mock -->
         <div id="zona-mock">
@@ -142,7 +143,8 @@
             <h2>Entregas y Pedidos</h2>
 
             <div class="caja-form">
-                <button onclick="nuevaSalida()">Nueva Salida (11:00 a.m. / 3:00 p.m.)</button>
+                <button onclick="nuevaSalida(11)">Nueva Salida 11:00 a.m.</button>
+                <button onclick="nuevaSalida(15)">Nueva Salida 3:00 p.m.</button>
                 <button onclick="calcularSiguienteEntrega()">Calcular Siguiente Punto (Dijkstra)</button>
                 <p id="msg-ruta" class="mensaje"></p>
             </div>

@@ -127,4 +127,62 @@ public class StatsService
 
         return lista;
     }
+
+    public PedidoRendimiento[] ConstruirPedidosRendimientoDesdeVentas(Venta[]? ventas, Pedido[]? pedidos)
+    {
+        if (ventas == null || ventas.Length == 0)
+        {
+            return Array.Empty<PedidoRendimiento>();
+        }
+
+        int validos = 0;
+        for (int i = 0; i < ventas.Length; i++)
+        {
+            if (ventas[i] != null && ventas[i].TiempoTrasladoMinutos > 0)
+            {
+                validos++;
+            }
+        }
+
+        if (validos == 0)
+        {
+            return Array.Empty<PedidoRendimiento>();
+        }
+
+        PedidoRendimiento[] resultado = new PedidoRendimiento[validos];
+        int idx = 0;
+
+        for (int i = 0; i < ventas.Length; i++)
+        {
+            Venta v = ventas[i];
+            if (v == null || v.TiempoTrasladoMinutos <= 0)
+            {
+                continue;
+            }
+
+            string destino = "-";
+            if (pedidos != null)
+            {
+                for (int p = 0; p < pedidos.Length; p++)
+                {
+                    if (pedidos[p] != null && pedidos[p].Id == v.PedidoId)
+                    {
+                        destino = pedidos[p].Destino;
+                        break;
+                    }
+                }
+            }
+
+            resultado[idx] = new PedidoRendimiento
+            {
+                IdPedido = v.PedidoId,
+                Destino = destino,
+                MontoTotal = v.MontoTotal,
+                TiempoTrasladoMinutos = v.TiempoTrasladoMinutos
+            };
+            idx++;
+        }
+
+        return resultado;
+    }
 }
