@@ -105,6 +105,63 @@ public class InventoryService
         }
     }
 
+    public ExistenciaSede AgregarStockLocal(string codigo, int cantidadAgregar)
+    {
+        if (string.IsNullOrWhiteSpace(codigo))
+        {
+            throw new ArgumentException("El código del producto es obligatorio.");
+        }
+        if (cantidadAgregar <= 0)
+        {
+            throw new ArgumentException("La cantidad a agregar debe ser mayor que 0.");
+        }
+
+        string codigoNorm = codigo.Trim().ToUpperInvariant(); //Manejar el codigo con mayusculas, ignorando numeros
+
+        lock (candado)
+        {
+            Producto? productoLocal = arbolInventarioLocal.Buscar(codigoNorm); //Busca el producto en el inventario local
+
+            if (productoLocal != null)
+            { // Se encuentra en el catalogo local
+                productoLocal.CantidadLocal += cantidadAgregar;
+            }
+            else
+            { // No se encuentra en catalogo local, intenta buscar en global
+                Producto? productoGlobal = BusquedaEnCatalogoGlobal(codigoNorm);
+                if (productoGlobal != null)
+                { // Si existe en el catalogo global, utiliza esa base para crear una nueva instancia de producto
+                    productoLocal = new Producto
+                    {
+                        Codigo = productoGlobal.Codigo,
+                        Nombre = productoGlobal.Nombre,
+                        Descripcion = productoGlobal.Descripcion,
+                        Categoria = productoGlobal.Categoria,
+                        Precio = productoGlobal.Precio,
+                        CantidadLocal = cantidadAgregar
+                    };
+
+                    arbolInventarioLocal.Insertar(productoLocal);
+                }
+                else
+                {
+                    throw new KeyNotFoundException($"El producto {codigoNorm} no existe en el catálogo.");
+                }
+            }
+            //Guardar en arbol ordenado en el Inventario.json de la sede respectiva
+            PersistenceService.Guardar(rutaInventarioLocal, arbolInventarioLocal.ArbolInOrder());
+
+            //Actualizar el espejo
+            ActualizarEspejoGlobal(idSedeLocal, productoLocal.Codigo, productoLocal.CantidadLocal);
+
+            return new ExistenciaSede
+            {
+                IdSede = idSedeLocal,
+                Producto = productoLocal.Codigo,
+                Cantidad = productoLocal.CantidadLocal
+            };
+        }
+    }
 
 
 
@@ -213,4 +270,17 @@ public class InventoryService
         producto.StockGlobal = dinamico.AArreglo();
     }
 
+    // Retorna el producto del catalogo global que coincide con el codigo
+    // Retorna null si ninguno coincie
+    private Producto? BusquedaEnCatalogoGlobal(string codigo)
+    {
+        foreach (var productoGlobal in catalogoGlobal)
+        {
+            if (string.Equals(productoGlobal.Codigo, codigo, StringComparison.OrdinalIgnoreCase))
+            {
+                return productoGlobal;
+            }
+        }
+        return null;
+    }
 }
