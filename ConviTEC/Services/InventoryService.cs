@@ -33,7 +33,47 @@ public class InventoryService
         catalogoGlobal = CargarCatalogoGlobalCruzado(rutaGlobalStock, carpetaData);
     }
 
-    // -- Métodos privados --
+    // -- Metodos publicos --
+
+    // Retorno de todo el arbol local en un array InOrder
+    public Producto[] ObtenerCatalogoLocal()
+    {
+        lock (candado)
+        {
+            return arbolInventarioLocal.ArbolInOrder();
+        }
+    }
+
+    // Retorno del array del catalogo global
+    public Producto[] ObtenerCatalogoGlobal()
+    {
+        lock (candado)
+        {
+            return (Producto[])catalogoGlobal.Clone(); //Copia de catalogoGlobal
+        }
+    }
+
+    // Retorno de producto a partir del código. Usa el formato de los JSON (ej. "AA01")
+    // Retorna null si codigo esta vacio
+    // Retorna null si no se encuentra el producto a partir del código dado
+
+    public Producto? BuscarProductoLocal(string codigo)
+    {
+        if (string.IsNullOrWhiteSpace(codigo))
+        {
+            return null;
+        }
+
+        lock (candado)
+        {
+            return arbolInventarioLocal.Buscar(codigo.Trim().ToUpperInvariant());
+        }
+    }
+
+
+
+
+    // -- Metodos privados --
 
     // Metodo para cargar el catalogo global desde stockGlobal, e informacion adicional de cada producto
     private Producto[] CargarCatalogoGlobalCruzado(string rutaGlobal, string carpetaData)
