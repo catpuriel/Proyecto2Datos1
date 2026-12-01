@@ -113,4 +113,136 @@ public class RabbitMqService
         };
         await channel.BasicConsumeAsync(queue: cola,autoAck: false,consumer: consumer);
     }
+    // Envía una solicitud a otra sede y espera su respuesta hasta que venza el tiempo límite.
+    public async Task<MensajeRabbit> SolicitarRespuestaAsync(MensajeRabbit solicitud,TimeSpan tiempoLimite)
+    {
+        // Evita continuar si quien llama pasó null.
+        ArgumentNullException.ThrowIfNull(solicitud);
+        // Estos recursos deben existir: IniciarAsync los crea al conectar con RabbitMQ.
+        if (connection is null || publisherChannel is null)
+            throw new InvalidOperationException("Primero llama a IniciarAsync.");
+        // Sin sede destino no se sabe a qué cola enviar la solicitud.
+        if (string.IsNullOrWhiteSpace(solicitud.SedeDestino))
+            throw new ArgumentException("La solicitud necesita una sede destino.");
+        // Este identificador único sirve para reconocer la respuesta de esta solicitud.
+        string correlationId = Guid.NewGuid().ToString();
+        // Guardamos el identificador en el mensaje para que la otra sede lo copie al responder.
+        solicitud.CorrelationId = correlationId;
+        solicitud.SolicitudId = correlationId;
+        // Abrimos un canal separado para recibir la respuesta.
+        // "await using" lo cerrará al salir del método.
+        await using IChannel replyChannel = await connection.CreateChannelAsync();
+        // RabbitMQ crea una cola temporal con nombre automático.
+        // Es exclusiva de esta conexión y se elimina cuando deja de usarse.
+        var replyQueue = await replyChannel.QueueDeclareAsync(queue: "",durable: false,exclusive: true,autoDelete: true);
+        // Guardamos el nombre para ponerlo en la solicitud y poder recibir ahí la respuesta.
+        string replyQueueName = replyQueue.QueueName;
+        solicitud.ReplyTo = replyQueueName;
+        // Objeto que permite esperar una respuesta de forma asíncrona.
+        var respuestaRecibida = new TaskCompletionSource<MensajeRabbit>(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Consumidor que escucha únicamente la cola temporal de esta solicitud.
+        var consumer = new AsyncEventingBasicConsumer(replyChannel);
+        // Este código se ejecuta cuando RabbitMQ entrega un mensaje a la cola temporal.
+        consumer.ReceivedAsync += (_, entrega) =>
+        {
+            try
+            {
+                // Convierte los bytes recibidos desde RabbitMQ al modelo MensajeRabbit.
+                MensajeRabbit? respuesta = JsonSerializer.Deserialize<MensajeRabbit>(entrega.Body.Span);
+                // Si el contenido no se pudo convertir, informa el error a quien espera.
+                if (respuesta is null)
+                    throw new InvalidDataException("La respuesta RabbitMQ no es válida.");
+                // Solo aceptamos la respuesta que corresponde a esta solicitud.
+                if (respuesta.CorrelationId == correlationId)
+                    respuestaRecibida.TrySetResult(respuesta);
+            }
+            catch (JsonException error)
+            {
+                // La respuesta llegó, pero su JSON no se pudo leer.
+                respuestaRecibida.TrySetException(error);
+            }
+            catch (InvalidDataException error)
+            {
+                // El JSON se leyó, pero no contenía un mensaje válido.
+                respuestaRecibida.TrySetException(error);
+            }
+            // Indica que el callback terminó; no bloquea el hilo esperando la respuesta.
+            return Task.CompletedTask;
+        };
+        // Empieza a escuchar la cola temporal.
+        // autoAck: true significa que RabbitMQ considera recibido el mensaje automáticamente.
+        string consumerTag = await replyChannel.BasicConsumeAsync(queue: replyQueueName,autoAck: true,consumer: consumer);
+        try
+        {
+            // Convierte la solicitud completa a bytes JSON para enviarla.
+            byte[] body = JsonSerializer.SerializeToUtf8Bytes(solicitud);
+            /* Metadatos de RabbitMQ. ReplyTo indica dónde responder y CorrelationId
+            permite relacionar la respuesta con esta solicitud. */
+            var properties = new BasicProperties
+            {
+                Persistent = true,
+                CorrelationId = correlationId,
+                ReplyTo = replyQueueName
+            };
+            // Envía el mensaje al exchange directo de sedes.
+            // La routing key selecciona la cola de la sede destino.
+            await publisherChannel.BasicPublishAsync(
+                exchange: ExchangeSedes,
+                routingKey: $"sede.{solicitud.SedeDestino}",
+                mandatory: true,
+                basicProperties: properties,
+                body: body);
+            // Espera hasta recibir la respuesta o hasta que venza tiempoLimite.
+            return await respuestaRecibida.Task.WaitAsync(tiempoLimite);
+        }
+        finally
+        {
+            // Detiene al consumidor temporal y elimina su cola, incluso si hubo timeout
+            // o un error al publicar/recibir.
+            await replyChannel.BasicCancelAsync(consumerTag: consumerTag);
+            await replyChannel.QueueDeleteAsync(queue: replyQueueName);
+        }
+    }
+    // Envía la respuesta de una sede a la cola temporal que creó quien preguntó.
+    public async Task ResponderAsync(MensajeRabbit solicitud,MensajeRabbit respuesta)
+    {
+        // Valida que ambos mensajes existan.
+        ArgumentNullException.ThrowIfNull(solicitud);
+        ArgumentNullException.ThrowIfNull(respuesta);
+        // La conexión debe estar activa para publicar la respuesta.
+        if (connection is null)
+            throw new InvalidOperationException("Primero llama a IniciarAsync.");
+        // La solicitud debe indicar una cola temporal y el identificador de correlación.
+        if (string.IsNullOrWhiteSpace(solicitud.ReplyTo) ||
+            string.IsNullOrWhiteSpace(solicitud.CorrelationId))
+        {
+            throw new InvalidOperationException("La solicitud no tiene una dirección de respuesta válida.");
+        }
+        // Copiamos identificadores para que quien espera pueda relacionar respuesta y solicitud.
+        respuesta.CorrelationId = solicitud.CorrelationId;
+        respuesta.SolicitudId = solicitud.SolicitudId;
+        respuesta.PedidoId = solicitud.PedidoId;
+        /* En la respuesta, la sede que recibió la solicitud pasa a ser el origen;
+        quien hizo la solicitud pasa a ser el destino. */
+        respuesta.SedeOrigen = solicitud.SedeDestino;
+        respuesta.SedeDestino = solicitud.SedeOrigen;
+        // Convierte la respuesta al formato JSON que entiende el otro proceso.
+        byte[] body = JsonSerializer.SerializeToUtf8Bytes(respuesta);
+        // Incluye el identificador también en los metadatos de RabbitMQ.
+        var properties = new BasicProperties
+        {
+            Persistent = true,
+            CorrelationId = solicitud.CorrelationId
+        };
+        // Creamos un canal para publicar la respuesta y lo cerramos automáticamente al salir.
+        await using IChannel responseChannel = await connection.CreateChannelAsync();
+        // El exchange vacío es el exchange directo predeterminado de RabbitMQ.
+        // En este caso, routingKey es el nombre de la cola temporal del solicitante.
+        await responseChannel.BasicPublishAsync(
+            exchange: "",
+            routingKey: solicitud.ReplyTo,
+            mandatory: true,
+            basicProperties: properties,
+            body: body);
+    }
 }

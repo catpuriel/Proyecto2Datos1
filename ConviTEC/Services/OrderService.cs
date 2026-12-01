@@ -41,6 +41,178 @@ public static class OrderService
         PersistenceService.Guardar(rutaArchivoPedidos, historialActualizado); //Guarda el pedido
         return historialActualizado;
     }
+    // Valida un pedido y solicita a las sedes proveedoras que aparten
+    // temporalmente las cantidades que cada una puede aportar.
+    public static async Task<Pedido[]> CrearPedidoDistribuidoAsync(
+        Pedido pedido,
+        Pedido[] historial,
+        string sedeOrigen,
+        GlobalStockService catalogoGlobal,
+        RabbitMqService rabbit,
+        string rutaArchivoPedidos,
+        Func<string, bool> destinoAlcanzable)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        ArgumentNullException.ThrowIfNull(historial);
+        ArgumentNullException.ThrowIfNull(catalogoGlobal);
+        ArgumentNullException.ThrowIfNull(rabbit);
+        ArgumentNullException.ThrowIfNull(destinoAlcanzable);
+        // Si el cliente no mandó ID, se genera uno para identificar las reservas.
+        if (string.IsNullOrWhiteSpace(pedido.Id))
+            pedido.Id = Guid.NewGuid().ToString();
+        // Evita registrar dos veces el mismo pedido.
+        foreach (Pedido existente in historial)
+        {
+            if (existente.Id == pedido.Id)
+                throw new InvalidOperationException($"Ya existe el pedido {pedido.Id}.");
+        }
+        pedido.SedeOrigen = sedeOrigen;
+        // Antes de pedir stock se valida la forma del pedido y su destino.
+        if (!PedidoDistribuidoValido(pedido) ||
+            !destinoAlcanzable(pedido.Destino))
+        {
+            pedido.Estado = "Rechazado";
+            return GuardarPedido(pedido, historial, rutaArchivoPedidos);
+        }
+        // Usa el catálogo solo para decidir a qué sedes preguntar.
+        // Cada sede proveedora todavía comprobará su inventario real.
+        ReservaSedePlan[]? planes = CrearPlanesDeReserva(
+            pedido.Detalles,
+            catalogoGlobal.ObtenerProductos());
+        if (planes is null || planes.Length == 0)
+        {
+            pedido.Estado = "Rechazado";
+            return GuardarPedido(pedido, historial, rutaArchivoPedidos);
+        }
+        // Guarda cuáles sedes ya aceptaron, para poder cancelar sus reservas
+        // si una solicitud posterior falla.
+        ReservaSedePlan[] reservasAceptadas = Array.Empty<ReservaSedePlan>();
+        // Solo se vuelve true si todas las sedes aceptan y el pedido queda guardado.
+        bool pedidoAceptadoYGuardado = false;
+        try
+        {
+            foreach (ReservaSedePlan plan in planes)
+            {
+                // La sede destino recibe solamente los productos que debe aportar.
+                var solicitud = new MensajeRabbit
+                {
+                    Tipo = "RESERVAR_STOCK",
+                    PedidoId = pedido.Id,
+                    SedeOrigen = sedeOrigen,
+                    SedeDestino = plan.SedeId,
+                    Detalles = plan.Detalles
+                };
+                MensajeRabbit respuesta;
+                try
+                {
+                    // RabbitMQ espera una respuesta concreta de esa sede.
+                    respuesta = await rabbit.SolicitarRespuestaAsync(
+                        solicitud,
+                        TimeSpan.FromSeconds(5));
+                }
+                catch (TimeoutException)
+                {
+                    // Sin respuesta dentro del límite, tratamos la reserva como fallida.
+                    break;
+                }
+                // Si la sede rechaza, no se piden reservas a las siguientes.
+                if (respuesta.Tipo != "RESERVA_OK" || respuesta.Aceptada != true)
+                    break;
+                // Recordamos esta sede porque su reserva debe cancelarse
+                // si otra sede no puede aportar su parte.
+                reservasAceptadas = Agregar(reservasAceptadas, plan);
+            }
+            if (reservasAceptadas.Length == planes.Length)
+            {
+                // El pedido conserva qué sedes reservaron stock para confirmarlo
+                // o cancelarlo posteriormente durante la entrega.
+                pedido.SedesParticipantes = new string[planes.Length];
+                for (int i = 0; i < planes.Length; i++)
+                    pedido.SedesParticipantes[i] = planes[i].SedeId;
+                pedido.Estado = "Pendiente";
+                // Se guarda antes de considerar finalizada la operación.
+                Pedido[] nuevoHistorial =GuardarPedido(pedido, historial, rutaArchivoPedidos);
+                pedidoAceptadoYGuardado = true;
+                return nuevoHistorial;
+            }
+            // Una o más sedes no reservaron; el pedido queda rechazado.
+            pedido.Estado = "Rechazado";
+            return GuardarPedido(pedido, historial, rutaArchivoPedidos);
+        }
+        finally
+        {
+            // Si hubo rechazo, timeout o error al guardar, libera las reservas
+            // que sí habían sido aceptadas.
+            if (!pedidoAceptadoYGuardado)
+            {
+                await CancelarReservasAsync(pedido.Id,sedeOrigen,reservasAceptadas,rabbit);
+            }
+        }
+    }
+    // Confirma el descuento en todas las sedes que reservaron productos para el pedido.
+    // Puede repetirse: el servicio de cada sede responde OK si ya había confirmado.
+    public static async Task ConfirmarReservasAsync(Pedido pedido,string sedeOrigen,RabbitMqService rabbit)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        ArgumentNullException.ThrowIfNull(rabbit);
+        if (pedido.SedesParticipantes is null || pedido.SedesParticipantes.Length == 0)
+        {
+            throw new InvalidOperationException($"El pedido {pedido.Id} no tiene sedes participantes registradas.");
+        }
+        // Cada sede descuenta únicamente las unidades que reservó para este pedido.
+        foreach (string sedeDestino in pedido.SedesParticipantes)
+        {
+            MensajeRabbit respuesta = await EnviarComandoReservaAsync(pedido.Id,sedeOrigen,sedeDestino,
+                "CONFIRMAR_DESCUENTO",
+                rabbit);
+            // No se registra la entrega/venta si una sede no confirmó.
+            if (respuesta.Tipo != "DESCUENTO_OK" || respuesta.Aceptada != true)
+            {
+                throw new InvalidOperationException($"La sede {sedeDestino} no confirmó el descuento: " +
+                    respuesta.MensajeRespuesta);
+            }
+        }
+    }
+    // Libera las reservas de todas las sedes participantes si el pedido no se puede entregar.
+    public static async Task CancelarReservasDePedidoAsync(Pedido pedido,string sedeOrigen,RabbitMqService rabbit)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        ArgumentNullException.ThrowIfNull(rabbit);
+        // Si no hay sedes guardadas, no hay reservas distribuidas que cancelar.
+        if (pedido.SedesParticipantes is null)
+            return;
+        foreach (string sedeDestino in pedido.SedesParticipantes)
+        {
+            MensajeRabbit respuesta = await EnviarComandoReservaAsync(
+                pedido.Id,
+                sedeOrigen,
+                sedeDestino,
+                "CANCELAR_RESERVA",
+                rabbit);
+            if (respuesta.Tipo != "RESERVA_CANCELADA" || respuesta.Aceptada != true)
+            {
+                throw new InvalidOperationException($"La sede {sedeDestino} no liberó la reserva: " +respuesta.MensajeRespuesta);
+            }
+        }
+    }
+    // Construye el mensaje de confirmación/cancelación y espera la respuesta de la sede.
+    private static Task<MensajeRabbit> EnviarComandoReservaAsync(string pedidoId,string sedeOrigen,
+        string sedeDestino,
+        string tipo,
+        RabbitMqService rabbit)
+    {
+        var solicitud = new MensajeRabbit
+        {
+            Tipo = tipo,
+            PedidoId = pedidoId,
+            SedeOrigen = sedeOrigen,
+            SedeDestino = sedeDestino,
+            // La sede receptora encuentra los detalles guardados en su ReservaTemporal
+            // usando PedidoId, por eso no hay que enviar los productos otra vez.
+            Detalles = Array.Empty<DetallePedido>()
+        };
+        return rabbit.SolicitarRespuestaAsync(solicitud,TimeSpan.FromSeconds(5));
+    }
     public static (Pedido[] Pedidos, Venta[] Ventas, Venta VentaCreada)//Regista las entregas
         RegistrarEntrega(string pedidoId,Pedido[] pedidos,Venta[] ventas,string sedeId,int tiempoTrasladoMinutos,string rutaArchivoPedidos,string rutaArchivoVentas)
     {
@@ -135,5 +307,172 @@ public static class OrderService
             nuevoArreglo.Agregar(existente);
         nuevoArreglo.Agregar(elemento);
         return nuevoArreglo.AArreglo();
+    }
+    // Comprueba que el pedido tenga destino, detalles y cantidades/precios válidos.
+    private static bool PedidoDistribuidoValido(Pedido pedido)
+    {
+        if (string.IsNullOrWhiteSpace(pedido.Destino) ||
+            pedido.Detalles is null ||
+            pedido.Detalles.Length == 0)
+        {
+            return false;
+        }
+        foreach (DetallePedido detalle in pedido.Detalles)
+        {
+            if (detalle is null ||
+                string.IsNullOrWhiteSpace(detalle.CodigoProducto) ||
+                detalle.Cantidad <= 0 ||
+                detalle.PrecioUnitario < 0)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+    // Crea un plan que indica qué cantidad de cada producto solicitar a cada sede.
+    // Devuelve null si el catálogo no conoce algún producto o el stock global
+    // registrado no alcanza para cubrir el pedido.
+    private static ReservaSedePlan[]? CrearPlanesDeReserva(DetallePedido[] detalles,GlobalStockProducto[] catalogo)
+    {
+        ReservaSedePlan[] planes = Array.Empty<ReservaSedePlan>();
+        for (int i = 0; i < detalles.Length; i++)
+        {
+            string codigo = detalles[i].CodigoProducto;
+            // Un producto repetido se planifica una sola vez, sumando sus líneas.
+            bool yaPlanificado = false;
+            for (int anterior = 0; anterior < i; anterior++)
+            {
+                if (string.Equals(
+                    detalles[anterior].CodigoProducto,
+                    codigo,
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    yaPlanificado = true;
+                    break;
+                }
+            }
+            if (yaPlanificado)
+                continue;
+            // Busca ese producto en el catálogo global.
+            GlobalStockProducto? producto = null;
+            foreach (GlobalStockProducto candidato in catalogo)
+            {
+                if (string.Equals(candidato.Codigo,codigo,StringComparison.OrdinalIgnoreCase))
+                {
+                    producto = candidato;
+                    break;
+                }
+            }
+            if (producto is null)
+                return null;
+            int pendiente = SumarCantidadSolicitada(detalles, codigo);
+            // Recorre las sedes que el catálogo indica que podrían aportar stock.
+            foreach (GlobalStockSede existencia in producto.StockGlobal)
+            {
+                if (pendiente == 0)
+                    break;
+                if (existencia.Cantidad <= 0)
+                    continue;
+                int cantidadAsignada = Math.Min(pendiente, existencia.Cantidad);
+                // Agrupa los detalles que deben enviarse a la misma sede.
+                int indicePlan = BuscarPlan(planes, existencia.IdSede);
+                if (indicePlan < 0)
+                {
+                    planes = Agregar(planes, new ReservaSedePlan
+                    {
+                        SedeId = existencia.IdSede,
+                        Detalles = Array.Empty<DetallePedido>()
+                    });
+                    indicePlan = planes.Length - 1;
+                }
+                // El precio no interviene en la reserva; solo código y cantidad.
+                planes[indicePlan].Detalles =
+                    Agregar(planes[indicePlan].Detalles, new DetallePedido
+                    {
+                        CodigoProducto = codigo,
+                        Cantidad = cantidadAsignada,
+                        PrecioUnitario = 0
+                    });
+                pendiente -= cantidadAsignada;
+            }
+            // Si el catálogo no muestra suficientes unidades, no se envían reservas.
+            if (pendiente > 0)
+                return null;
+        }
+        return planes;
+    }
+    // Suma las cantidades solicitadas para un producto, incluso si aparece
+    // en varias líneas del pedido.
+    private static int SumarCantidadSolicitada(DetallePedido[] detalles,string codigoProducto)
+    {
+        int total = 0;
+        foreach (DetallePedido detalle in detalles)
+        {
+            if (string.Equals(detalle.CodigoProducto,codigoProducto,StringComparison.OrdinalIgnoreCase))
+            {
+                total += detalle.Cantidad;
+            }
+        }
+        return total;
+    }
+    // Encuentra el plan existente de una sede; devuelve -1 si aún no hay uno.
+    private static int BuscarPlan(ReservaSedePlan[] planes, string sedeId)
+    {
+        for (int i = 0; i < planes.Length; i++)
+        {
+            if (string.Equals(
+                planes[i].SedeId,
+                sedeId,
+                StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // Cancela todas las reservas que aceptaron las sedes antes de un fallo.
+    private static async Task CancelarReservasAsync(
+        string pedidoId,
+        string sedeOrigen,
+        ReservaSedePlan[] reservasAceptadas,
+        RabbitMqService rabbit)
+    {
+        foreach (ReservaSedePlan plan in reservasAceptadas)
+        {
+            var solicitudCancelacion = new MensajeRabbit
+            {
+                Tipo = "CANCELAR_RESERVA",
+                PedidoId = pedidoId,
+                SedeOrigen = sedeOrigen,
+                SedeDestino = plan.SedeId,
+                Detalles = Array.Empty<DetallePedido>()
+            };
+            // Esperar confirmación permite detectar si la reserva no se liberó.
+            MensajeRabbit respuesta = await rabbit.SolicitarRespuestaAsync(
+                solicitudCancelacion,
+                TimeSpan.FromSeconds(5));
+            if (respuesta.Tipo != "RESERVA_CANCELADA" || respuesta.Aceptada != true)
+            {
+                throw new InvalidOperationException($"No se pudo liberar la reserva del pedido {pedidoId} " +
+                    $"en la sede {plan.SedeId}: {respuesta.MensajeRespuesta}");
+            }
+        }
+    }
+    // Agrega el pedido al historial y persiste el nuevo arreglo en JSON.
+    private static Pedido[] GuardarPedido(
+        Pedido pedido,
+        Pedido[] historial,
+        string rutaArchivoPedidos)
+    {
+        Pedido[] actualizado = Agregar(historial, pedido);
+        PersistenceService.Guardar(rutaArchivoPedidos, actualizado);
+        return actualizado;
+    }
+    // Guarda el código de sede y las líneas que esa sede debe reservar.
+    private sealed class ReservaSedePlan
+    {
+        public string SedeId { get; set; } = string.Empty;
+        public DetallePedido[] Detalles { get; set; } = Array.Empty<DetallePedido>();
     }
 }

@@ -1,24 +1,34 @@
-namespace ConviTEC.Models; // Mantiene el mensaje junto a los modelos del proyecto.
+namespace ConviTEC.Models;
 
-public class MensajeRabbit // Define los datos que una sede enviará a otra por RabbitMQ.
+public class MensajeRabbit
 {
-    public string Tipo { get; set; } = string.Empty; // Tipo de operación, por ejemplo RESERVAR_STOCK.
-    public string PedidoId { get; set; } = string.Empty; // Pedido relacionado con el mensaje.
-    public string SedeOrigen { get; set; } = string.Empty; // Sede que envía la solicitud.
-    public string SedeDestino { get; set; } = string.Empty; // Sede a la que se dirige.
-    public DetallePedido[] Detalles { get; set; } = new DetallePedido[0]; // Productos y cantidades involucrados.
-    public MensajeRabbit(){}
-    public MensajeRabbit(string tipo, string sedeO, string sedeD)
+    // Acción solicitada o respuesta: RESERVAR_STOCK, RESERVA_OK,
+    // RESERVA_RECHAZADA, CONFIRMAR_DESCUENTO o CANCELAR_RESERVA.
+    public string Tipo { get; set; } = string.Empty;
+    // Identifica el pedido completo; se conserva en todos sus mensajes.
+    public string PedidoId { get; set; } = string.Empty;
+    // Identifica esta operación concreta y permite relacionar solicitud y respuesta.
+    public string SolicitudId { get; set; } = string.Empty;
+    public string SedeOrigen { get; set; } = string.Empty;
+    public string SedeDestino { get; set; } = string.Empty;
+    // RabbitMQ usará estos campos para enviar y relacionar la respuesta.
+    public string ReplyTo { get; set; } = string.Empty;
+    public string CorrelationId { get; set; } = string.Empty;
+    // Se usa en respuestas de reserva o descuento.
+    public bool? Aceptada { get; set; }
+    public string MensajeRespuesta { get; set; } = string.Empty;
+    // Productos y cantidades asociados a la solicitud.
+    public DetallePedido[] Detalles { get; set; } = Array.Empty<DetallePedido>();
+    public MensajeRabbit()
+    {
+    }
+    // Se conserva para que siga funcionando el endpoint de prueba actual.
+    public MensajeRabbit(string tipo, string sedeOrigen, string sedeDestino)
     {
         Tipo = tipo;
-        SedeOrigen = sedeO;
-        SedeDestino = sedeD;
-        PedidoId = GeneradorID();
-    }
-    private string GeneradorID()
-    {
-        Guid nuevoId = Guid.NewGuid();
-        PedidoId = nuevoId.ToString(); 
-        return PedidoId;
+        SedeOrigen = sedeOrigen;
+        SedeDestino = sedeDestino;
+        PedidoId = Guid.NewGuid().ToString();
+        SolicitudId = Guid.NewGuid().ToString();
     }
 }
