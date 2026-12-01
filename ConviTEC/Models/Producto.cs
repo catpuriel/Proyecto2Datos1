@@ -9,7 +9,7 @@ public class Producto
     public string Nombre { get; set; }
     public string Descripcion { get; set; }
     public string Categoria { get; set; }
-    public double PrecioVenta { get; set; }
+    public double Precio { get; set; }
     public int CantidadLocal { get; set; }
     public ExistenciaSede[] StockGlobal { get; set; }
 }
