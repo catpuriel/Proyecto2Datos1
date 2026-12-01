@@ -70,6 +70,41 @@ public class InventoryService
         }
     }
 
+    // Metodos con sobrecarga para mantener espejo de memoria actualizado
+    // Valida los valores dados de entrada
+    public void ActualizarEspejoGlobal(string idSede, string codigoProducto, int nuevaCantidad)
+    {
+        if (string.IsNullOrWhiteSpace(idSede) || string.IsNullOrWhiteSpace(codigoProducto))
+        {
+            return;
+        }
+        if (nuevaCantidad < 0)
+        {
+            return;
+        }
+
+        lock (candado)
+        {
+            foreach (var productoGlobal in catalogoGlobal)
+            {
+                if (string.Equals(productoGlobal.Codigo, codigoProducto.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    ActualizarCantidadEnArregloSedes(productoGlobal, idSede.Trim().ToUpperInvariant(), nuevaCantidad);
+                    break;
+                }
+            }
+        }
+    }
+
+    // Sobrecarga para RabbitMQ
+    public void ActualizarEspejoGlobal(ExistenciaSede existencia)
+    {
+        if (existencia != null)
+        {
+            ActualizarEspejoGlobal(existencia.IdSede, existencia.Producto, existencia.Cantidad);
+        }
+    }
+
 
 
 
