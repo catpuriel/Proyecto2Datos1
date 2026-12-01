@@ -163,9 +163,70 @@ public class InventoryService
         }
     }
 
+    // Valida si hay suficiente stock de un producto para descontar
+    public bool TieneStockLocal(string codigo, int cantidadRequerida)
+    {
+        if (string.IsNullOrWhiteSpace(codigo) || cantidadRequerida <= 0)
+            return false;
+
+        lock (candado)
+        {
+            Producto? productoLocal = arbolInventarioLocal.Buscar(codigo.Trim().ToUpperInvariant());
+            return productoLocal != null && productoLocal.CantidadLocal >= cantidadRequerida;
+        }
+    }
+
+    public ExistenciaSede DescontarStockLocal(string codigo, int cantidadDescontar)
+    {
+        if (string.IsNullOrWhiteSpace(codigo))
+        {
+            throw new ArgumentException("El código del producto es obligatorio.");
+        }
+        if (cantidadDescontar <= 0)
+        {
+            throw new ArgumentException("La cantidad a descontar debe ser mayor que 0.");
+        }
+
+        string codigoNorm = codigo.Trim().ToUpperInvariant();
+
+        lock (candado)
+        {
+            Producto? productoLocal = arbolInventarioLocal.Buscar(codigoNorm);
+
+            if (productoLocal == null)
+            {
+                throw new KeyNotFoundException($"El producto {codigoNorm} no existe en el inventario local.");
+            }
+            if (productoLocal.CantidadLocal < cantidadDescontar)
+            {
+                throw new InvalidOperationException($"Stock local insuficiente para {codigoNorm} (Disponible: {productoLocal.CantidadLocal})");
+            }
+
+            productoLocal.CantidadLocal -= cantidadDescontar;
+
+            // Guardar actualizacion
+
+            PersistenceService.Guardar(rutaInventarioLocal, arbolInventarioLocal.ArbolInOrder());
+
+            // Actualizar espejo
+
+            ActualizarEspejoGlobal(idSedeLocal, productoLocal.Codigo, productoLocal.CantidadLocal);
+
+            // Retornar existencia
+
+            return new ExistenciaSede
+            {
+                IdSede = idSedeLocal,
+                Producto = productoLocal.Codigo,
+                Cantidad = productoLocal.CantidadLocal
+            };
+        }
+    }
 
 
     // -- Metodos privados --
+
+
 
     // Metodo para cargar el catalogo global desde stockGlobal, e informacion adicional de cada producto
     private Producto[] CargarCatalogoGlobalCruzado(string rutaGlobal, string carpetaData)
