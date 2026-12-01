@@ -44,6 +44,7 @@ string ubicacionSede = id.ToUpperInvariant() switch
 };
 
 var servicioRutas = new RoutingService(grafo, ubicacionSede);
+var servicioEstadisticas = new StatsService();
 
 var app = builder.Build(); // Crea la aplicación
 var rabbit = new RabbitMqService();
@@ -62,6 +63,13 @@ await rabbit.EscucharActualizacionesInventarioAsync(id, existencia =>
 });
 //Permiten servir archivos estaticos
 app.MapGet("/api/ventas", () => ventas);
+app.MapGet("/api/ventas/estadisticas", () =>
+{
+    PedidoRendimiento[] rendimientos = servicioEstadisticas.ConstruirPedidosRendimientoDesdeVentas(ventas, pedidos);
+    return servicioEstadisticas.ObtenerResumen(ventas, rendimientos);
+});
+app.MapGet("/api/pedidos/historial", () => pedidos);
+app.MapGet("/api/pedidos/pendientes", () => FiltrarPendientes(pedidos));
 app.MapGet("/api/inventario/local", () => inventario);
 app.MapPost("/api/pedidos", (Pedido nuevoPedido) =>
 {
