@@ -2,6 +2,9 @@
     {
         "codigo": "AA01",
         "nombre": "Agua Mineral Chirripó 700ml",
+        "descripcion": "Botella de agua mineral sin gas",
+        "categoria": "Bebidas",
+        "precio": 700,
         "stockGlobal": [
             {
                 "idSede": "SJ",
@@ -24,6 +27,9 @@
     {
         "codigo": "AA02",
         "nombre": "Petsi 2.5l",
+        "descripcion": "Botella de cola Petsi original",
+        "categoria": "Bebidas",
+        "precio": 1000,
         "stockGlobal": [
             {
                 "idSede": "SJ",
@@ -46,6 +52,9 @@
     {
         "codigo": "AA03",
         "nombre": "Pastel de chocolate Moussemanil",
+        "descripcion": "Pastel con glaseado de chocolate y chispas",
+        "categoria": "Panadería",
+        "precio": 8500,
         "stockGlobal": [
             {
                 "idSede": "SJ",
@@ -68,6 +77,9 @@
     {
         "codigo": "AA04",
         "nombre": "Café 1620 premium 500g",
+        "descripcion": "Café molido de calidad",
+        "categoria": "Bebidas",
+        "precio": 6000,
         "stockGlobal": [
             {
                 "idSede": "SJ",
@@ -90,6 +102,9 @@
     {
         "codigo": "AA05",
         "nombre": "Springles de camote L.E 300g",
+        "descripcion": "Edición limitada de Springles de camote",
+        "categoria": "Snack",
+        "precio": 1100,
         "stockGlobal": [
             {
                 "idSede": "SJ",
@@ -112,6 +127,9 @@
     {
         "codigo": "AA06",
         "nombre": "Cereal Kepos sabor jocote 500g",
+        "descripcion": "Cereal sabor jocote integral",
+        "categoria": "Cereal",
+        "precio": 2100,
         "stockGlobal": [
             {
                 "idSede": "SJ",
@@ -134,6 +152,9 @@
     {
         "codigo": "AA07",
         "nombre": "Pasta dental Bob Esponja",
+        "descripcion": "Pasta dental sin fluor sabor dulce",
+        "categoria": "Aseo",
+        "precio": 1700,
         "stockGlobal": [
             {
                 "idSede": "SJ",
@@ -156,6 +177,9 @@
     {
         "codigo": "AA08",
         "nombre": "Yogurt Tres Pinos Mango 1l",
+        "descripcion": "Yogurt natural sabor a mango",
+        "categoria": "Lacteos",
+        "precio": 700,
         "stockGlobal": [
             {
                 "idSede": "SJ",
@@ -178,6 +202,9 @@
     {
         "codigo": "AA09",
         "nombre": "Maní Salado Nuv 250g",
+        "descripcion": "Semillas de maní con sal",
+        "categoria": "Snacks",
+        "precio": 1100,
         "stockGlobal": [
             {
                 "idSede": "SJ",
@@ -200,6 +227,9 @@
     {
         "codigo": "AA10",
         "nombre": "Detergente líquido Ursula 1l",
+        "descripcion": "Concentrado de detergente líquido para ropa",
+        "categoria": "Limpieza",
+        "precio": 3000,
         "stockGlobal": [
             {
                 "idSede": "SJ",
@@ -222,6 +252,9 @@
     {
         "codigo": "AA11",
         "nombre": "Arroz Tio Peludo 4kg",
+        "descripcion": "Arroz de grano entero",
+        "categoria": "Bebidas",
+        "precio": 1000,
         "stockGlobal": [
             {
                 "idSede": "SJ",
@@ -244,6 +277,9 @@
     {
         "codigo": "AA12",
         "nombre": "Atun Tung Enlatado 140g",
+        "descripcion": "Atún en aceite en trocitos",
+        "categoria": "Enlatados",
+        "precio": 700,
         "stockGlobal": [
             {
                 "idSede": "SJ",
@@ -266,6 +302,9 @@
     {
         "codigo": "AA13",
         "nombre": "Galletas Marta 8 pack",
+        "descripcion": "Paquete de 8 galletas Marta",
+        "categoria": "Bebidas",
+        "precio": 1200,
         "stockGlobal": [
             {
                 "idSede": "SJ",
@@ -288,6 +327,9 @@
     {
         "codigo": "AA14",
         "nombre": "Pan MiBimbo Extra Grande",
+        "descripcion": "Pan Extra Grande Familiar",
+        "categoria": "Panadería",
+        "precio": 2500,
         "stockGlobal": [
             {
                 "idSede": "SJ",
@@ -310,6 +352,9 @@
     {
         "codigo": "AA15",
         "nombre": "Jugo de naranja DelCerro 1L",
+        "descripcion": "Jugo de naranja natural",
+        "categoria": "Bebidas",
+        "precio": 2100,
         "stockGlobal": [
             {
                 "idSede": "SJ",
@@ -332,6 +377,9 @@
     {
         "codigo": "AA16",
         "nombre": "Leche Partida 1l",
+        "descripcion": "Leche partida de vaca",
+        "categoria": "Bebidas",
+        "precio": 850,
         "stockGlobal": [
             {
                 "idSede": "SJ",
@@ -354,6 +402,9 @@
     {
         "codigo": "AA17",
         "nombre": "Pasta Fideos Pompeya",
+        "descripcion": "Fideos tipo Spaghetti",
+        "categoria": "Pasta",
+        "precio": 1000,
         "stockGlobal": [
             {
                 "idSede": "SJ",
@@ -376,6 +427,9 @@
     {
         "codigo": "AA18",
         "nombre": "Lomito de Champivaca 500g",
+        "descripcion": "Carne en lomo de champivaca",
+        "categoria": "Carne",
+        "precio": 5700,
         "stockGlobal": [
             {
                 "idSede": "SJ",
@@ -398,6 +452,9 @@
     {
         "codigo": "AA19",
         "nombre": "Tomahawk TonyHawk 1kg",
+        "descripcion": "Kilo de Tomahawk",
+        "categoria": "Carne",
+        "precio": 8700,
         "stockGlobal": [
             {
                 "idSede": "SJ",
@@ -420,6 +477,9 @@
     {
         "codigo": "AA20",
         "nombre": "Crema Sivea 220ml",
+        "descripcion": "Crema para hidratación de la piel",
+        "categoria": "Aseo",
+        "precio": 3500,
         "stockGlobal": [
             {
                 "idSede": "SJ",

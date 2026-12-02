@@ -1,4 +1,5 @@
 using ConviTEC.Models;
+using ConviTEC.Structures;
 using System.Text.Json;
 namespace ConviTEC.Services;
 
@@ -10,6 +11,7 @@ public sealed class InventoryReservationService
     // Existencias reales de esta sede.
     // Representa los productos locales sin perder nombre, precio ni categoría.
     private ProductoInventario[] inventario;
+    private ArbolAVL arbolLocal = new();
     // Identificador de la sede dueña de este inventario.
     private readonly string sedeId;
     // Escribe/lee el mismo formato camelCase que usan los archivos JSON del proyecto.
@@ -46,6 +48,65 @@ public sealed class InventoryReservationService
         }
         // Las reservas mantienen su formato propio de ReservaTemporal.
         reservas = PersistenceService.Cargar<ReservaTemporal>(rutaReservas);
+        ReconstruirArbolLocal();
+    }
+
+    public Producto[] ObtenerProductosLocales()
+    {
+        return arbolLocal.ArbolInOrder();
+    }
+
+    public async Task<ExistenciaSede> AgregarStockAsync(
+        string codigo,
+        int cantidadAgregar,
+        GlobalStockProducto? infoCatalogo = null)
+    {
+        if (string.IsNullOrWhiteSpace(codigo))
+            throw new ArgumentException("El código del producto es obligatorio.");
+        if (cantidadAgregar <= 0)
+            throw new ArgumentOutOfRangeException(nameof(cantidadAgregar), "La cantidad a agregar debe ser mayor a 0.");
+
+        await mutex.WaitAsync();
+        try
+        {
+            for (int i = 0; i < inventario.Length; i++)
+            {
+                if (!MismoProducto(inventario[i].Codigo, codigo))
+                    continue;
+
+                inventario[i].CantidadLocal += cantidadAgregar;
+                GuardarInventario();
+                return new ExistenciaSede
+                {
+                    IdSede = sedeId,
+                    Producto = inventario[i].Codigo,
+                    Cantidad = inventario[i].CantidadLocal
+                };
+            }
+
+            var nuevo = new ProductoInventario
+            {
+                Codigo = infoCatalogo?.Codigo ?? codigo,
+                Nombre = infoCatalogo?.Nombre ?? codigo,
+                Descripcion = infoCatalogo?.Descripcion ?? string.Empty,
+                Categoria = infoCatalogo?.Categoria ?? string.Empty,
+                Precio = infoCatalogo?.Precio ?? 0,
+                CantidadLocal = cantidadAgregar
+            };
+            inventario = Agregar(inventario, nuevo);
+            GuardarInventario();
+
+            return new ExistenciaSede
+            {
+                IdSede = sedeId,
+                Producto = nuevo.Codigo,
+                Cantidad = nuevo.CantidadLocal
+            };
+        }
+        finally
+        {
+            mutex.Release();
+        }
     }
     // Devuelve una copia para que otras partes no modifiquen el inventario interno directamente.
     // Devuelve una vista del inventario local en el formato que intercambian las sedes.
@@ -303,9 +364,13 @@ public sealed class InventoryReservationService
     }
     // Suma las unidades físicas del producto en todo el inventario local.
     // Se recorren todas las filas porque podría haber más de una por producto.
-// Suma las unidades locales de un código de producto.
+// Suma las unidades locales de un código de producto usando el árbol AVL.
     private int SumarInventario(string codigoProducto)
     {
+        Producto? nodo = arbolLocal.Buscar(codigoProducto);
+        if (nodo is not null)
+            return nodo.CantidadLocal;
+
         int total = 0;
         foreach (ProductoInventario producto in inventario)
         {
@@ -415,7 +480,33 @@ public sealed class InventoryReservationService
     // Guarda ProductoInventario con el formato camelCase del Inventario.json local.
     private void GuardarInventario()
     {
+        ReconstruirArbolLocal();
+        string? carpeta = Path.GetDirectoryName(rutaInventario);
+        if (!string.IsNullOrEmpty(carpeta))
+            Directory.CreateDirectory(carpeta);
         string json = JsonSerializer.Serialize(inventario, opcionesInventario);
         File.WriteAllText(rutaInventario, json);
+    }
+
+    private void ReconstruirArbolLocal()
+    {
+        var nuevoArbol = new ArbolAVL();
+        for (int i = 0; i < inventario.Length; i++)
+        {
+            ProductoInventario item = inventario[i];
+            if (string.IsNullOrWhiteSpace(item.Codigo))
+                continue;
+
+            nuevoArbol.Insertar(new Producto
+            {
+                Codigo = item.Codigo,
+                Nombre = item.Nombre,
+                Descripcion = item.Descripcion,
+                Categoria = item.Categoria,
+                Precio = (double)item.Precio,
+                CantidadLocal = item.CantidadLocal
+            });
+        }
+        arbolLocal = nuevoArbol;
     }
 }

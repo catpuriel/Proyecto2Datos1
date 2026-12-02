@@ -17,9 +17,15 @@ if (!int.TryParse(puertoTexto, out int puerto) || puerto is < 1 or > 65535) //Ve
 builder.WebHost.UseUrls($"http://localhost:{puerto}");//Configura puerto y dirección
 
 string carpetaDatos = Path.Combine(builder.Environment.ContentRootPath,"Data",id);
+Directory.CreateDirectory(carpetaDatos);
 
-// Todas las sedes leen y actualizan su copia local del catálogo global.
-string rutaStockGlobal = Path.Combine(builder.Environment.ContentRootPath,"Data","globalStock.json");
+// Cada sede mantiene su propia copia aislada del catálogo global (RNF #14).
+string rutaStockGlobalSemilla = Path.Combine(builder.Environment.ContentRootPath,"Data","globalStock.json");
+string rutaStockGlobal = Path.Combine(carpetaDatos,"globalStock.json");
+if (!File.Exists(rutaStockGlobal) && File.Exists(rutaStockGlobalSemilla))
+{
+    File.Copy(rutaStockGlobalSemilla, rutaStockGlobal);
+}
 var servicioStockGlobal = new GlobalStockService(rutaStockGlobal);
 
 // El servicio será la fuente de verdad para el inventario local y sus reservas.
@@ -44,7 +50,7 @@ string ubicacionSede = id.ToUpperInvariant() switch
     "ALA" => "Alajuela",
     "SJ" or "SAN" => "San José",
     "LIM" => "Limón",
-    _ => throw new ArgumentException($"Sede no reconocida: {id}")
+    _ => sede
 };
 
 var servicioRutas = new RoutingService(grafo, ubicacionSede);
@@ -52,7 +58,7 @@ var servicioEstadisticas = new StatsService();
 
 var app = builder.Build(); // Crea la aplicación
 var rabbit = new RabbitMqService();
-await rabbit.IniciarAsync();
+await rabbit.IniciarAsync(id);
 
 await rabbit.EscucharAsync(id, async mensaje =>
 {
@@ -119,8 +125,8 @@ app.MapGet("/api/ventas/estadisticas", () =>
 });
 app.MapGet("/api/pedidos/historial", () => pedidos);
 app.MapGet("/api/pedidos/pendientes", () => FiltrarPendientes(pedidos));
-// Siempre consulta el inventario actual del servicio de reservas.
-app.MapGet("/api/inventario/local", () => servicioReservas.ObtenerInventario());
+// Siempre consulta el inventario local desde el Árbol AVL (InOrder con precios y existencias).
+app.MapGet("/api/inventario/local", () => servicioReservas.ObtenerProductosLocales());
 // Devuelve el catálogo global con las existencias conocidas por sede.
 app.MapGet("/api/catalogo/global",() => servicioStockGlobal.ObtenerProductos());
 app.MapPost("/api/pedidos", async (Pedido nuevoPedido) =>
@@ -179,6 +185,7 @@ app.MapPost("/api/inventario/local", async (ExistenciaSede existencia) =>
         // Refresca la copia que todavía utiliza el endpoint de pedidos local.
         inventario = servicioReservas.ObtenerInventario();
         // Avisa a las demás sedes que cambió este producto.
+        servicioStockGlobal.Actualizar(actualizada);
         await rabbit.PublicarActualizacionInventarioAsync(actualizada);
         return Results.Ok(actualizada);
     }
@@ -193,10 +200,38 @@ app.MapPost("/api/inventario/local", async (ExistenciaSede existencia) =>
         return Results.Conflict(error.Message);
     }
 });
+
+app.MapPost("/api/inventario/agregar", async (AgregarStockSolicitud? solicitud) =>
+{
+    if (solicitud is null || string.IsNullOrWhiteSpace(solicitud.Codigo))
+        return Results.BadRequest("El código del producto es obligatorio.");
+
+    int cantidadSumar = solicitud.CantidadAgregar > 0 ? solicitud.CantidadAgregar : solicitud.Cantidad;
+    if (cantidadSumar <= 0)
+        return Results.BadRequest("La cantidad a agregar debe ser mayor a 0.");
+
+    try
+    {
+        GlobalStockProducto? infoCatalogo = servicioStockGlobal.BuscarProducto(solicitud.Codigo);
+        ExistenciaSede actualizada = await servicioReservas.AgregarStockAsync(solicitud.Codigo, cantidadSumar, infoCatalogo);
+        inventario = servicioReservas.ObtenerInventario();
+        servicioStockGlobal.Actualizar(actualizada);
+        await rabbit.PublicarActualizacionInventarioAsync(actualizada);
+        return Results.Ok(actualizada);
+    }
+    catch (ArgumentException error)
+    {
+        return Results.BadRequest(error.Message);
+    }
+    catch (InvalidOperationException error)
+    {
+        return Results.Conflict(error.Message);
+    }
+});
+
 app.UseDefaultFiles(); 
 app.UseStaticFiles(); 
 
-app.MapGet("/", () => "ConviTEC API funcionando"); //Define rutas HTPP, devuelve / como prueba
 app.MapGet("/api/sede/info", () => EstadoSede()); //Devuelve datos del JSON de la sede
 app.MapPost("/api/prueba-mensaje/{sedeDestino}", async (string sedeDestino) => //prueba para el rabbit
 {
@@ -425,3 +460,4 @@ static Pedido[] FiltrarPendientes(Pedido[] todos)
 }
 
 record NuevaSalidaSolicitud(int Hora);
+record AgregarStockSolicitud(string Codigo, int CantidadAgregar, int Cantidad);

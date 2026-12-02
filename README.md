@@ -128,10 +128,15 @@ escuchando solo en `localhost`, por lo que las interfaces/API de cada sede se
 usan localmente en su computadora; la comunicación entre sedes ocurre por
 RabbitMQ.
 
-Cada sede conserva sus propios JSON en `ConviTEC/Data/<ID_SEDE>/`. El archivo
-`ConviTEC/Data/globalStock.json` es una copia local del catálogo global; las
-actualizaciones de stock se difunden por RabbitMQ fanout y cada instancia
-actualiza su propia copia.
+Cada sede conserva sus propios JSON en `ConviTEC/Data/<ID_SEDE>/` (`Inventario.json`,
+`Reservas.json`, `Pedidos.json`, `ventas.json` y su propia copia aislada
+`globalStock.json`, inicializada desde la semilla `ConviTEC/Data/globalStock.json` al
+arrancar si aún no existe). Las actualizaciones de stock se difunden por RabbitMQ
+fanout y cada instancia actualiza únicamente sus propios archivos locales.
+
+Las sedes por defecto son `LIB`, `ALA`, `SJ` y `LIM`, pero la API también admite
+cualquier sede definida en `ConviTEC/Data/rutas.json` pasándola en `--sede` y `--id`
+(declarando sus colas en RabbitMQ dinámicamente).
 
 ## Flujo distribuido de pedidos
 
@@ -162,11 +167,12 @@ Los ejemplos suponen que la sede `LIB` corre en el puerto `5001`.
 
 | Método | Ruta | Función |
 |---|---|---|
-| `GET` | `/` | Comprueba que la API está activa. |
+| `GET` | `/` | Sirve la interfaz web (`ConviTEC/wwwroot/index.html`). |
 | `GET` | `/api/sede/info` | Devuelve la sede, su ID, puerto y estado del vehículo. |
-| `GET` | `/api/catalogo/global` | Consulta el catálogo y stock conocido por sede. |
-| `GET` | `/api/inventario/local` | Consulta las existencias locales actuales. |
-| `POST` | `/api/inventario/local` | Actualiza el stock de un producto ya presente en el inventario local y difunde el cambio. |
+| `GET` | `/api/catalogo/global` | Consulta el catálogo global (precios, categorías y stock conocido por sede). |
+| `GET` | `/api/inventario/local` | Consulta los productos locales desde el Árbol AVL (`ArbolInOrder`, con precios y cantidades). |
+| `POST` | `/api/inventario/agregar` | Incorpora nuevas unidades al inventario local, actualiza el Árbol AVL y difunde el cambio por RabbitMQ. |
+| `POST` | `/api/inventario/local` | Establece una cantidad exacta para un producto local existente y difunde el cambio. |
 | `POST` | `/api/pedidos` | Valida el pedido, solicita reservas a las sedes necesarias y lo registra como pendiente o rechazado. |
 | `GET` | `/api/pedidos/historial` | Consulta el historial de pedidos de la sede. |
 | `GET` | `/api/pedidos/pendientes` | Consulta pedidos pendientes. |
@@ -227,7 +233,7 @@ su stock y puede rechazar la reserva aunque el catálogo global esté atrasado.
 - Reservas: `ConviTEC/Data/<ID_SEDE>/Reservas.json`
 - Pedidos: `ConviTEC/Data/<ID_SEDE>/Pedidos.json`
 - Ventas: `ConviTEC/Data/<ID_SEDE>/ventas.json`
-- Catálogo global local: `ConviTEC/Data/globalStock.json`
+- Catálogo global local de la sede: `ConviTEC/Data/<ID_SEDE>/globalStock.json` (semilla en `ConviTEC/Data/globalStock.json`)
 - Rutas del grafo: `ConviTEC/Data/rutas.json`
 
 La API modifica estos archivos durante las pruebas. Usa una copia desechable
@@ -250,8 +256,9 @@ actualiza `cantidadLocal` sin reemplazar los demás datos del producto.
   difundir actualizaciones de inventario.
 - Cálculo de rutas y tiempos con grafo y Dijkstra; visitas que agrupan pedidos
   pendientes con el mismo destino.
-- Estadísticas de venta a través de `StatsService`.
-- Página web estática en `ConviTEC/wwwroot`.
+- Estadísticas de venta a través de `StatsService` y `OrdenamientoPropio` (MergeSort propio y Producto Estrella).
+- Catálogo local indexado en `ArbolAVL` reconstruido desde JSON al iniciar cada sede.
+- Interfaz web en `ConviTEC/wwwroot` conectada a los endpoints REST de la API.
 
 **Límites conocidos:** cada sede conserva sus datos en archivos locales; no
 hay una base de datos central ni un mecanismo de recuperación transaccional
@@ -260,10 +267,213 @@ sede ya descontó su stock, el pedido puede quedar pendiente; reintentar la
 entrega vuelve a solicitar confirmación y las sedes ya confirmadas no vuelven
 a descontar.
 
-La interfaz web contiene algunas llamadas heredadas, como
-`POST /api/inventario/agregar`; el endpoint actual de la API para cambiar stock
-es `POST /api/inventario/local`. Para verificar las operaciones descritas,
-usa las rutas de la tabla o los ejemplos `curl`.
+## Diagrama UML de Clases
+
+```mermaid
+classDiagram
+    class Producto {
+        +string Codigo
+        +string Nombre
+        +string Descripcion
+        +string Categoria
+        +double Precio
+        +int CantidadLocal
+        +ExistenciaSede[] StockGlobal
+    }
+
+    class ProductoInventario {
+        +string Codigo
+        +string Nombre
+        +string Descripcion
+        +string Categoria
+        +decimal Precio
+        +int CantidadLocal
+    }
+
+    class ExistenciaSede {
+        +string IdSede
+        +string Producto
+        +int Cantidad
+    }
+
+    class GlobalStockProducto {
+        +string Codigo
+        +string Nombre
+        +string Descripcion
+        +string Categoria
+        +decimal Precio
+        +GlobalStockSede[] StockGlobal
+    }
+
+    class NodoAVL {
+        +Producto producto
+        +NodoAVL left
+        +NodoAVL right
+        +int altura
+    }
+
+    class ArbolAVL {
+        -NodoAVL raiz
+        +Insertar(Producto valor) void
+        +Buscar(string codigo) Producto
+        +Eliminar(string codigo) bool
+        +ArbolInOrder() Producto[]
+    }
+
+    class ArregloDinamico~T~ {
+        -T[] elementos
+        -int cantidad
+        +Agregar(T elemento) void
+        +AArreglo() T[]
+    }
+
+    class ColaPropia~T~ {
+        -T[] elementos
+        -int cantidad
+        +Encolar(T elemento) void
+        +Desencolar() T
+        +AArreglo() T[]
+    }
+
+    class Graph {
+        -string[] names
+        -int[,] matrix
+        -int count
+        +LoadFromJson(string path) Graph
+        +AddVertex(string name) int
+        +AddEdge(string a, string b, int minutes) void
+        +IndexOf(string name) int
+    }
+
+    class Dijkstra {
+        +Run(Graph g, int source, out int[] dist, out int[] prev) void
+        +GetPath(Graph g, int[] prev, int target) string[]
+    }
+
+    class Pedido {
+        +string Id
+        +DateTime FechaCreacion
+        +string Estado
+        +string SedeOrigen
+        +string Destino
+        +string MotivoRechazo
+        +DetallePedido[] Detalles
+        +string[] SedesParticipantes
+    }
+
+    class DetallePedido {
+        +string CodigoProducto
+        +int Cantidad
+        +decimal PrecioUnitario
+    }
+
+    class Venta {
+        +string Id
+        +string PedidoId
+        +string SedeId
+        +DateTime Fecha
+        +DetallePedido[] Detalles
+        +decimal MontoTotal
+        +int TiempoTrasladoMinutos
+        +decimal Rendimiento
+    }
+
+    class ReservaTemporal {
+        +string PedidoId
+        +DetallePedido[] Detalles
+        +string Estado
+    }
+
+    class MensajeRabbit {
+        +string Tipo
+        +string PedidoId
+        +string SedeOrigen
+        +string SedeDestino
+        +DetallePedido[] Detalles
+        +bool? Aceptada
+        +string MensajeRespuesta
+    }
+
+    class OrdenamientoPropio {
+        +MergeSortPorRendimiento(PedidoRendimiento[] pedidos) void
+        +CalcularProductoEstrella(Venta[] ventas) ProductoEstrellaResultado
+        +CalcularMontoPedido(Pedido pedido) decimal
+    }
+
+    class InventoryReservationService {
+        -ProductoInventario[] inventario
+        -ArbolAVL arbolLocal
+        -ReservaTemporal[] reservas
+        +ObtenerProductosLocales() Producto[]
+        +AgregarStockAsync(string codigo, int cant) Task~ExistenciaSede~
+        +ProcesarSolicitudAsync(MensajeRabbit sol) Task~MensajeRabbit~
+    }
+
+    class GlobalStockService {
+        -GlobalStockProducto[] productos
+        +ObtenerProductos() GlobalStockProducto[]
+        +BuscarProducto(string codigo) GlobalStockProducto
+        +Actualizar(ExistenciaSede existencia) void
+    }
+
+    class RoutingService {
+        -Graph grafo
+        +string UbicacionActualVehiculo
+        +int TiempoAcumuladoMinutos
+        +int HoraSalida
+        +EsDestinoAlcanzable(string origen, string destino) bool
+        +CalcularSiguienteEntrega(Pedido[] pendientes) Pedido[]
+        +IniciarNuevaSalida(int hora) void
+    }
+
+    class OrderService {
+        +CrearPedidoDistribuidoAsync(...) Task~Pedido[]~
+        +ConfirmarReservasAsync(...) Task
+        +CancelarReservasDePedidoAsync(...) Task
+        +RegistrarEntrega(...) ResultadoEntrega
+    }
+
+    class StatsService {
+        +ObtenerPeoresPedidos(PedidoRendimiento[] pedidos) PedidoRendimiento[]
+        +ObtenerProductoEstrella(Venta[] ventas) ProductoEstrellaResultado
+        +ObtenerResumen(Venta[] ventas, PedidoRendimiento[] pedidos) ResumenEstadisticas
+    }
+
+    class RabbitMqService {
+        +IniciarAsync(string sedeActualId) Task
+        +SolicitarRespuestaAsync(MensajeRabbit sol, TimeSpan timeout) Task~MensajeRabbit~
+        +PublicarActualizacionInventarioAsync(ExistenciaSede ex) Task
+        +EscucharAsync(string sedeId, Func handler) Task
+    }
+
+    class PersistenceService {
+        +Cargar~T~(string ruta) T[]
+        +Guardar~T~(string ruta, T[] datos) void
+    }
+
+    ArbolAVL *-- NodoAVL
+    NodoAVL --> Producto
+    Pedido *-- DetallePedido
+    Venta *-- DetallePedido
+    ReservaTemporal *-- DetallePedido
+    MensajeRabbit *-- DetallePedido
+    InventoryReservationService --> ArbolAVL
+    InventoryReservationService --> ProductoInventario
+    InventoryReservationService --> ReservaTemporal
+    InventoryReservationService ..> PersistenceService
+    GlobalStockService --> GlobalStockProducto
+    RoutingService --> Graph
+    RoutingService ..> Dijkstra
+    OrderService ..> RabbitMqService
+    OrderService ..> GlobalStockService
+    OrderService ..> PersistenceService
+    StatsService ..> OrdenamientoPropio
+    StatsService ..> Venta
+```
+
+## Documento de Diseño (Atributo DI1–DI4)
+
+El análisis completo de necesidades, alternativas diferenciables, selección, diseño detallado y validación (DI1–DI4) se encuentra en [`DOCUMENTO_DISENO.md`](DOCUMENTO_DISENO.md).
 
 ## Solución de problemas
 

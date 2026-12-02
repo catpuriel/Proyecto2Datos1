@@ -44,13 +44,32 @@ public class RabbitMqService
         };
         
     }
-    public async Task IniciarAsync() //Inicia la conexión del rabbit
+    public async Task IniciarAsync(string? sedeActualId = null) //Inicia la conexión del rabbit
     {
         connection ??= await factory.CreateConnectionAsync();
         publisherChannel ??= await connection.CreateChannelAsync();
         await publisherChannel.ExchangeDeclareAsync(exchange: ExchangeSedes,type: ExchangeType.Direct,durable: true);
         await publisherChannel.ExchangeDeclareAsync(exchange: ExchangeInventario,type: ExchangeType.Fanout,durable: true);
         string[] sedes = { "LIB", "ALA", "SJ", "LIM" };
+        if (!string.IsNullOrWhiteSpace(sedeActualId))
+        {
+            bool yaExiste = false;
+            for (int i = 0; i < sedes.Length; i++)
+            {
+                if (string.Equals(sedes[i], sedeActualId, StringComparison.OrdinalIgnoreCase))
+                {
+                    yaExiste = true;
+                    break;
+                }
+            }
+            if (!yaExiste)
+            {
+                string[] ampliado = new string[sedes.Length + 1];
+                Array.Copy(sedes, ampliado, sedes.Length);
+                ampliado[^1] = sedeActualId;
+                sedes = ampliado;
+            }
+        }
         foreach (string sede in sedes) //Crea una cola por cada sede
         {
             string cola = $"sede.{sede}";

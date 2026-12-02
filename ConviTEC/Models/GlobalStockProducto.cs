@@ -7,6 +7,9 @@ public sealed class GlobalStockProducto
     public string Codigo { get; set; } = string.Empty;
     // Nombre que se muestra en el catálogo.
     public string Nombre { get; set; } = string.Empty;
+    public string Descripcion { get; set; } = string.Empty;
+    public string Categoria { get; set; } = string.Empty;
+    public decimal Precio { get; set; }
     // Existencias conocidas para cada sede.
     public GlobalStockSede[] StockGlobal { get; set; } = Array.Empty<GlobalStockSede>();
 }

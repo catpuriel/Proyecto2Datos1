@@ -53,10 +53,38 @@ public sealed class GlobalStockService
                 {
                     Codigo = productos[i].Codigo,
                     Nombre = productos[i].Nombre,
+                    Descripcion = productos[i].Descripcion,
+                    Categoria = productos[i].Categoria,
+                    Precio = productos[i].Precio,
                     StockGlobal = existencias
                 };
             }
             return copia;
+        }
+    }
+
+    public GlobalStockProducto? BuscarProducto(string codigo)
+    {
+        if (string.IsNullOrWhiteSpace(codigo))
+            return null;
+
+        lock (mutex)
+        {
+            for (int i = 0; i < productos.Length; i++)
+            {
+                if (string.Equals(productos[i].Codigo, codigo, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new GlobalStockProducto
+                    {
+                        Codigo = productos[i].Codigo,
+                        Nombre = productos[i].Nombre,
+                        Descripcion = productos[i].Descripcion,
+                        Categoria = productos[i].Categoria,
+                        Precio = productos[i].Precio
+                    };
+                }
+            }
+            return null;
         }
     }
     // Aplica al catálogo una existencia que llegó por el exchange fanout.
