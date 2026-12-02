@@ -176,6 +176,48 @@ public class InventoryService
         }
     }
 
+    // Establece una cantidad exacta para un producto local existente respetando reservas activas
+    public ExistenciaSede ActualizarStockExactoLocal(string codigo, int nuevaCantidad)
+    {
+        if (string.IsNullOrWhiteSpace(codigo))
+        {
+            throw new ArgumentException("El código del producto es obligatorio.");
+        }
+        if (nuevaCantidad < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(nuevaCantidad), "La cantidad no puede ser negativa.");
+        }
+
+        string codigoNorm = codigo.Trim().ToUpperInvariant();
+
+        lock (candado)
+        {
+            Producto? productoLocal = arbolInventarioLocal.Buscar(codigoNorm);
+            if (productoLocal == null)
+            {
+                throw new InvalidOperationException($"El producto {codigoNorm} no está en el inventario de {idSedeLocal}.");
+            }
+
+            int reservadas = ObtenerCantidadReservada(codigoNorm);
+            if (nuevaCantidad < reservadas)
+            {
+                throw new InvalidOperationException(
+                    $"No se puede dejar el inventario en {nuevaCantidad}: hay {reservadas} unidades reservadas.");
+            }
+
+            productoLocal.CantidadLocal = nuevaCantidad;
+            PersistenceService.Guardar(rutaInventarioLocal, arbolInventarioLocal.ArbolInOrder());
+            AplicarActualizacionGlobal(idSedeLocal, productoLocal.Codigo, productoLocal.CantidadLocal);
+
+            return new ExistenciaSede
+            {
+                IdSede = idSedeLocal,
+                Producto = productoLocal.Codigo,
+                Cantidad = productoLocal.CantidadLocal
+            };
+        }
+    }
+
     // Valida si hay suficiente stock de un producto para descontar
     public bool TieneStockLocal(string codigo, int cantidadRequerida)
     {

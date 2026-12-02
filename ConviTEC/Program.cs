@@ -33,7 +33,7 @@ var servicioInventario = new InventoryService(id, rutaInventario, rutaStockGloba
 var servicioStockGlobal = new GlobalStockService(rutaStockGlobal);
 
 string rutaReservas = Path.Combine(carpetaDatos, "Reservas.json");
-var servicioReservas = new InventoryReservationService(rutaInventario, rutaReservas, id);
+var servicioReservas = new InventoryReservationService(servicioInventario, rutaReservas, id);
 // La variable se conserva mientras conectamos también los endpoints de inventario.
 ExistenciaSede[] inventario = servicioReservas.ObtenerInventario();
 
@@ -90,11 +90,14 @@ await rabbit.EscucharAsync(id, async mensaje =>
     // las existencias actualizadas de los productos afectados.
     if (mensaje.Tipo == "CONFIRMAR_DESCUENTO" && respuesta.Aceptada == true)
     {
+        DetallePedido[] detallesConfirmados = respuesta.Detalles is { Length: > 0 }
+            ? respuesta.Detalles
+            : mensaje.Detalles;
         inventario = servicioReservas.ObtenerInventario();
         foreach (ExistenciaSede existencia in inventario)
         {
             bool productoFueModificado = false;
-            foreach (DetallePedido detalle in mensaje.Detalles)
+            foreach (DetallePedido detalle in detallesConfirmados)
             {
                 if (string.Equals(existencia.Producto, detalle.CodigoProducto, StringComparison.OrdinalIgnoreCase))
                 {
@@ -103,7 +106,10 @@ await rabbit.EscucharAsync(id, async mensaje =>
                 }
             }
             if (productoFueModificado)
+            {
+                servicioStockGlobal.Actualizar(existencia);
                 await rabbit.PublicarActualizacionInventarioAsync(existencia);
+            }
         }
     }
 });
