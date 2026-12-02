@@ -128,6 +128,7 @@ public class StatsService
         return lista;
     }
 
+    // Arma PedidoRendimiento[] directamente desde ventas.json (que ya guarda monto y tiempo) y busca el destino en pedidos
     public PedidoRendimiento[] ConstruirPedidosRendimientoDesdeVentas(Venta[]? ventas, Pedido[]? pedidos)
     {
         if (ventas == null || ventas.Length == 0)
@@ -135,6 +136,7 @@ public class StatsService
             return Array.Empty<PedidoRendimiento>();
         }
 
+        // primero contamos cuantas ventas tienen tiempo mayor a 0 para saber el tamaño del arreglo
         int validos = 0;
         for (int i = 0; i < ventas.Length; i++)
         {
@@ -160,6 +162,7 @@ public class StatsService
                 continue;
             }
 
+            // buscamos el pedido correspondiente solo para sacar el nombre del destino
             string destino = "-";
             if (pedidos != null)
             {

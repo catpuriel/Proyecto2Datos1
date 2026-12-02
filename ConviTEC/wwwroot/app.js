@@ -1,3 +1,9 @@
+//La app en js
+
+
+// Lo mock es unicamente para probar la interfaz sin tener que prender el backend en C#
+// Esto por funcionalidad, no es un requisito del proyecto, solo para facilitar pruebas de la interfaz
+
 // en false usa el backend real en C# (cambiar a true si se quiere probar solo el html sin prender dotnet)
 const USE_MOCK = false;
 
@@ -69,6 +75,7 @@ let ventasMock = [];
 let contadorVentas = 1;
 
 // catalogo completo sacado de los archivos en SeedsJSON/
+// pero solo para el mock
 const productosMock = [
     { codigo: "AA01", nombre: "Agua Mineral Chirripó 700ml", descripcion: "Botella de agua mineral sin gas", categoria: "Bebidas", precio: 700, stock: { SJ: 30, ALA: 24, LIB: 40, LIM: 30 } },
     { codigo: "AA02", nombre: "Petsi 2.5l", descripcion: "Botella de cola Petsi original", categoria: "Bebidas", precio: 1000, stock: { SJ: 34, ALA: 2, LIB: 0, LIM: 0 } },
@@ -102,6 +109,7 @@ function verTab(idTab) {
 
     document.getElementById(idTab).classList.remove("oculto");
 
+    // si estamos usando el backend real, recargamos la info de la pestaña que se acaba de abrir
     if (!USE_MOCK) {
         if (idTab === "catalogo") cargarCatalogo();
         if (idTab === "inventario") cargarInventarioLocal();
@@ -110,6 +118,7 @@ function verTab(idTab) {
     }
 }
 
+// funcion que recarga todo para no tener que llamar cada funcion individualmente, para usarla despues de confirmar un pedido o cambiar de sede
 function recargarTodo() {
     cargarInfoSede();
     cargarCatalogo();
@@ -152,17 +161,20 @@ function actualizarHeaderSede() {
 
 // pide al backend la info de la sede actual (GET /api/sede/info)
 async function cargarInfoSede() {
+    // solo actualiza el header si estamos en el mock
     if (USE_MOCK) {
         actualizarHeaderSede();
         return;
     }
 
+    // intenta hacer la consulta al backend, si falla no hace nada y deja la info que ya estaba
     try {
         let resp = await fetch("/api/sede/info");
-        if (!resp.ok) {
+        if (!resp.ok) { // fallo
             return;
         }
-
+        
+        // aqui los || son un or logico, esto se puede usar en strings para como un "fallback" si la propiedad no existe en el json que devuelve el backend
         let data = await resp.json();
         sedeActual.id = data.id || sedeActual.id;
         sedeActual.nombre = data.nombre || data.sede || sedeActual.nombre;
@@ -170,6 +182,7 @@ async function cargarInfoSede() {
         sedeActual.tiempoAcumulado = data.tiempoAcumuladoRecorrido || data.tiempoTotalMin || 0;
 
         actualizarHeaderSede();
+    // aqui agarra cualquier error de la consulta y lo muestra en consola, pero no hace nada mas
     } catch (err) {
         console.log("No se pudo cargar /api/sede/info:", err);
     }
@@ -177,10 +190,11 @@ async function cargarInfoSede() {
 
 // helper para sacar el stock de una sede sin importar si viene como objeto o arreglo de ExistenciaSede
 function obtenerStockDeSede(prod, idSede) {
+    // si el producto tiene stock como objeto con idSede como propiedad, lo usamos
     if (prod.stock && prod.stock[idSede] !== undefined) {
         return prod.stock[idSede];
     }
-
+    // si el producto tiene stock como arreglo de objetos ExistenciaSede, buscamos el que tenga el idSede correcto
     let listaSedes = prod.existenciasPorSede || prod.stockGlobal || prod.stockPorSede;
     if (listaSedes && listaSedes.length > 0) {
         for (let i = 0; i < listaSedes.length; i++) {
@@ -217,9 +231,11 @@ async function cargarCatalogo() {
         }
     }
 
-    let contador = 0;
+    
+    let contador = 0; // contador de productos que se muestran, para mostrar mensaje si no hay ninguno
 
     for (let i = 0; i < lista.length; i++) {
+        // producto y sus datos
         let p = lista[i];
         let codigo = p.codigo || "";
         let nombre = p.nombre || "";
@@ -234,13 +250,15 @@ async function cargarCatalogo() {
                 continue;
             }
         }
-
+        // agarra todos los stocks de todas las sedes, si no hay stock en una sede, la deja en 0
         let sj = obtenerStockDeSede(p, "SJ") || obtenerStockDeSede(p, "SAN");
         let ala = obtenerStockDeSede(p, "ALA");
         let lib = obtenerStockDeSede(p, "LIB");
         let lim = obtenerStockDeSede(p, "LIM");
         let total = sj + ala + lib + lim;
+        
 
+        // agrega la fila a la tabla
         tbody.innerHTML +=
             "<tr>" +
             "<td>" + codigo + "</td>" +
@@ -254,7 +272,7 @@ async function cargarCatalogo() {
             "<td><strong>" + total + "</strong></td>" +
             "</tr>";
 
-        contador++;
+        contador++; // suma uno al contador de productos mostrados
     }
 
     // manejo de tabla vacia para que no quede en blanco
@@ -271,6 +289,7 @@ async function cargarInventarioLocal() {
     let listaLocal = [];
 
     if (USE_MOCK) {
+        // en mock recorremos todos los productos y solo agarramos los que tengan stock en esta sede
         for (let i = 0; i < productosMock.length; i++) {
             let p = productosMock[i];
             let cantLocal = p.stock[sedeActual.id] || 0;
@@ -286,24 +305,27 @@ async function cargarInventarioLocal() {
             }
         }
     } else {
+        // le pide al backend el inventario local de la sede (que viene del arbol AVL)
         try {
             let resp = await fetch("/api/inventario/local");
-            if (!resp.ok) {
+            if (!resp.ok) { // fallo la consulta
                 tbody.innerHTML = '<tr><td colspan="6" class="vacio">Error al cargar el inventario local.</td></tr>';
                 return;
             }
             listaLocal = await resp.json();
-        } catch (err) {
+        } catch (err) { // no respondio el servidor
             tbody.innerHTML = '<tr><td colspan="6" class="vacio">No se pudo conectar con /api/inventario/local.</td></tr>';
             return;
         }
     }
 
+    // si viene vacio muestra el mensaje para no dejar la tabla en blanco
     if (!listaLocal || listaLocal.length === 0) {
         tbody.innerHTML = '<tr><td colspan="6" class="vacio">No hay productos en el inventario local de esta sede.</td></tr>';
         return;
     }
 
+    // mete cada producto como una fila en la tabla
     for (let i = 0; i < listaLocal.length; i++) {
         let p = listaLocal[i];
         // soporta tanto Producto completo como ExistenciaSede sencilla
@@ -414,11 +436,13 @@ function agregarItemPedido() {
     mostrarCarrito();
 }
 
+// quita un producto del carrito usando su posicion en el arreglo
 function quitarItemPedido(indice) {
     carritoActual.splice(indice, 1);
     mostrarCarrito();
 }
 
+// dibuja la tabla del carrito y va sumando el total estimado
 function mostrarCarrito() {
     let tbody = document.getElementById("tbody-carrito");
     let totalSpan = document.getElementById("total-carrito");
@@ -565,6 +589,7 @@ async function confirmarPedido() {
         msg.style.color = "green";
         msg.textContent = "Pedido " + nuevoId + " confirmado hacia " + destino + " (sedes: " + sedesUsadas.join(", ") + ").";
     } else {
+        // arma el arreglo de detalles con los nombres de propiedad que espera el Pedido en C#
         let detallesEnvio = [];
         for (let i = 0; i < carritoActual.length; i++) {
             detallesEnvio.push({
@@ -581,6 +606,7 @@ async function confirmarPedido() {
             sedesParticipantes: []
         };
 
+        // manda el pedido al backend por POST; alla se revisa la ruta con Dijkstra y las reservas en RabbitMQ
         try {
             let resp = await fetch("/api/pedidos", {
                 method: "POST",
@@ -588,7 +614,7 @@ async function confirmarPedido() {
                 body: JSON.stringify(cuerpo)
             });
 
-            if (resp.ok) {
+            if (resp.ok) { // si todas las sedes aceptaron y hay ruta, limpia el carrito y recarga todo
                 let data = await resp.json();
                 carritoActual = [];
                 mostrarCarrito();
@@ -596,7 +622,7 @@ async function confirmarPedido() {
 
                 msg.style.color = "green";
                 msg.textContent = "Pedido " + (data.id || "") + " confirmado hacia " + destino + ".";
-            } else {
+            } else { // si se rechazo, enseña el motivo que devolvio el backend
                 let textoError = await resp.text();
                 msg.style.color = "red";
                 msg.textContent = "Pedido rechazado: " + (textoError || "No hay ruta alcanzable o no hay suficiente stock.");
@@ -609,6 +635,7 @@ async function confirmarPedido() {
     }
 }
 
+// calcula el total de un pedido sumando cantidad * precio de cada detalle
 function calcularMontoDetalles(detalles) {
     if (!detalles || detalles.length === 0) return 0;
 
@@ -654,6 +681,7 @@ async function cargarPedidos() {
             }
         }
     } else {
+        // pide los pedidos pendientes y el historial completo al backend
         try {
             let respPend = await fetch("/api/pedidos/pendientes");
             if (respPend.ok) {
@@ -671,6 +699,7 @@ async function cargarPedidos() {
         }
     }
 
+    // pinta la tabla de pendientes
     if (!pendientes || pendientes.length === 0) {
         tbodyPend.innerHTML = '<tr><td colspan="6" class="vacio">No hay pedidos pendientes en esta sede.</td></tr>';
     } else {
@@ -691,6 +720,7 @@ async function cargarPedidos() {
         }
     }
 
+    // pinta la tabla del historial completo (pendientes, entregados y rechazados)
     if (!historial || historial.length === 0) {
         tbodyHist.innerHTML = '<tr><td colspan="7" class="vacio">Todavía no hay pedidos registrados en esta sede.</td></tr>';
     } else {
@@ -775,6 +805,7 @@ async function calcularSiguienteEntrega() {
         cargarPedidos();
         cargarEstadisticas();
     } else {
+        // le pide al backend correr Dijkstra desde donde esta el vehiculo ahorita y entregar el destino mas cercano
         try {
             let resp = await fetch("/api/entregas/siguiente", { method: "POST" });
             if (!resp.ok) {
@@ -786,6 +817,7 @@ async function calcularSiguienteEntrega() {
 
             let data = await resp.json();
 
+            // si no quedaba nada por entregar avisa, si no muestra la ruta y los pedidos consolidados
             if (!data.hayEntrega) {
                 msg.style.color = "#444";
                 msg.textContent = data.mensaje || "No hay entregas pendientes.";
@@ -799,6 +831,7 @@ async function calcularSiguienteEntrega() {
                     " | Entregados: " + ids;
             }
 
+            // recarga el header, las tablas de pedidos y las ventas/estadisticas
             cargarInfoSede();
             cargarPedidos();
             cargarEstadisticas();
@@ -822,6 +855,7 @@ async function nuevaSalida(hora) {
         msg.style.color = "#1d3557";
         msg.textContent = "Nueva salida (" + horaElegida + ":00) iniciada desde " + sedeActual.nombre + " (tiempo reiniciado a 0 min).";
     } else {
+        // manda la hora (11 o 15) al backend para devolver el vehiculo a la sede y poner el tiempo en 0
         try {
             let resp = await fetch("/api/entregas/nueva-salida", {
                 method: "POST",
@@ -845,6 +879,7 @@ async function nuevaSalida(hora) {
     }
 }
 
+// devuelve la fecha y hora actual como texto corto para el mock
 function obtenerFechaTexto() {
     let hoy = new Date();
     return hoy.toISOString().slice(0, 10) + " " + hoy.toTimeString().slice(0, 5);
@@ -878,6 +913,7 @@ async function agregarStockLocal() {
         cargarInventarioLocal();
         cargarCatalogo();
     } else {
+        // manda el codigo y la cantidad al backend para sumar en el arbol AVL y avisar a las otras sedes por RabbitMQ
         try {
             let resp = await fetch("/api/inventario/agregar", {
                 method: "POST",
@@ -889,7 +925,7 @@ async function agregarStockLocal() {
                 })
             });
 
-            if (resp.ok) {
+            if (resp.ok) { // si salio bien, recarga inventario local y catalogo global
                 msg.style.color = "green";
                 msg.textContent = "Se agregaron " + cantidad + " unidades de " + codigo + " correctamente.";
                 cargarInventarioLocal();
@@ -980,6 +1016,7 @@ async function cargarEstadisticas() {
             }
         }
     } else {
+        // pide las 3 cosas de una vez al endpoint de estadisticas (que usa StatsService y MergeSort en C#)
         try {
             let resp = await fetch("/api/ventas/estadisticas");
             if (!resp.ok) {
@@ -1001,7 +1038,7 @@ async function cargarEstadisticas() {
         }
     }
 
-    // pintar producto estrella
+    // pintar producto estrella (si solo trae el codigo, busca el nombre en el catalogo)
     if (mejorProd !== null) {
         let cod = mejorProd.codigoProducto || mejorProd.codigo || "";
         let nombreEncontrado = mejorProd.nombre || "";
@@ -1020,7 +1057,7 @@ async function cargarEstadisticas() {
         estrellaP.textContent = "Sin ventas registradas todavía en esta sede.";
     }
 
-    // pintar peores pedidos
+    // pintar peores pedidos (ya vienen ordenados de menor a mayor rendimiento por MergeSort)
     if (peores.length === 0) {
         tbodyPeores.innerHTML = '<tr><td colspan="6" class="vacio">No hay pedidos entregados todavía para calcular rendimiento.</td></tr>';
     } else {
@@ -1029,6 +1066,7 @@ async function cargarEstadisticas() {
             let idPed = p.idPedido || p.id || "-";
             let monto = p.montoTotal || 0;
             let tiempo = p.tiempoTrasladoMinutos || p.tiempoMin || 0;
+            // evita division entre cero por si algun pedido trae tiempo 0
             let rend = tiempo > 0 ? (monto / tiempo).toFixed(2) : "0.00";
 
             tbodyPeores.innerHTML +=
@@ -1044,16 +1082,20 @@ async function cargarEstadisticas() {
     }
 
     // pintar historial de ventas
+    // como odio que el js tenga que ser 3 MALDITOS IGUALES PARA LA COMPARACION
+
+    // revisa si se hicieron ventas recientemente en la sede actual, si no hay, muestra un mensaje bonito
     if (ventasSede.length === 0) {
         tbodyVentas.innerHTML = '<tr><td colspan="5" class="vacio">No hay ventas registradas todavía en esta sede.</td></tr>';
     } else {
+        // si hay ventas, las mostramos en la tabla
         for (let i = 0; i < ventasSede.length; i++) {
             let v = ventasSede[i];
             let idVenta = v.idVenta || v.id || "-";
             let idPed = v.idPedido || v.pedidoId || "-";
             let fecha = v.fechaTransaccion || v.fecha || "-";
             let detalles = v.detalles || v.productosVendidos || [];
-
+            
             tbodyVentas.innerHTML +=
                 "<tr>" +
                 "<td>" + idVenta + "</td>" +
@@ -1068,10 +1110,12 @@ async function cargarEstadisticas() {
 
 // se corre apenas carga la pagina
 window.onload = function () {
+    // si estamos en modo mock, ocultamos la zona de login y seleccion de sede
     if (!USE_MOCK) {
         document.getElementById("zona-mock").style.display = "none";
     }
 
+    // hace todas las consultas iniciales para llenar la pagina
     cargarInfoSede();
     llenarSelectsProductos();
     llenarSelectDestinos();
