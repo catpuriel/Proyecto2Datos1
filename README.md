@@ -471,6 +471,17 @@ classDiagram
     StatsService ..> Venta
 ```
 
+## Capturas de la Interfaz Web
+
+### Catálogo Global (4 Sedes)
+![Catálogo Global](docs/capturas/01-catalogo-global.png)
+
+### Entregas y Pedidos (Dijkstra y Salidas 11:00 a.m. / 3:00 p.m.)
+![Entregas y Pedidos](docs/capturas/02-entregas-pedidos.png)
+
+### Ventas y Estadísticas (Producto Estrella y Peores Pedidos)
+![Ventas y Estadísticas](docs/capturas/03-ventas-estadisticas.png)
+
 ## Documento de Diseño (Atributo DI1–DI4)
 
 El análisis completo de necesidades, alternativas diferenciables, selección, diseño detallado y validación (DI1–DI4) se encuentra en [`DOCUMENTO_DISENO.md`](DOCUMENTO_DISENO.md).
