@@ -22,7 +22,7 @@ public class NodoAVL
         this.producto = producto;
         this.left = left;
         this.right = right;
-        this.altura = 0;
+        altura = 0;
     }
 }
 
@@ -39,7 +39,7 @@ public class ArbolAVL
     }
 
     // Metodo de busqueda por codigo, retornara null si no encuentra un producto con el codigo especificado
-    public Producto? Buscar(String codigo)
+    public Producto? Buscar(string codigo)
     {
         // Revision previa del parametro dado, extrae además el valor de los dígitos
         if (string.IsNullOrWhiteSpace(codigo) || codigo.Length < 2 || !int.TryParse(codigo.Substring(codigo.Length - 2), out int clave))
@@ -50,7 +50,7 @@ public class ArbolAVL
         return Buscar(clave, codigo, raiz);
     }
     // Metodo de eliminacion de nodo publico.
-    public bool Eliminar(String codigo)
+    public bool Eliminar(string codigo)
     {
 
         //Comprobacion de existencia con el metodo Buscar
@@ -131,7 +131,7 @@ public class ArbolAVL
             return Buscar(claveBusqueda, codigoOriginal, n.right);
         }
 
-        return n.producto.Codigo == codigoOriginal ? n.producto : null;
+        return n.producto.Codigo == codigoOriginal.Trim().ToUpperInvariant() ? n.producto : null;
     }
 
     // Metodo de eliminacion privado.
