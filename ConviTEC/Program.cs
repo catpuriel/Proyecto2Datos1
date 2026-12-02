@@ -16,22 +16,24 @@ if (!int.TryParse(puertoTexto, out int puerto) || puerto is < 1 or > 65535) //Ve
 
 builder.WebHost.UseUrls($"http://localhost:{puerto}");//Configura puerto y dirección
 
-string carpetaDatos = Path.Combine(builder.Environment.ContentRootPath,"Data",id);
+string carpetaDatos = Path.Combine(builder.Environment.ContentRootPath, "Data", id);
 Directory.CreateDirectory(carpetaDatos);
 
 // Cada sede mantiene su propia copia aislada del catálogo global (RNF #14).
-string rutaStockGlobalSemilla = Path.Combine(builder.Environment.ContentRootPath,"Data","globalStock.json");
-string rutaStockGlobal = Path.Combine(carpetaDatos,"globalStock.json");
+string rutaStockGlobalSemilla = Path.Combine(builder.Environment.ContentRootPath, "Data", "globalStock.json");
+string rutaStockGlobal = Path.Combine(carpetaDatos, "globalStock.json");
 if (!File.Exists(rutaStockGlobal) && File.Exists(rutaStockGlobalSemilla))
 {
     File.Copy(rutaStockGlobalSemilla, rutaStockGlobal);
 }
-var servicioStockGlobal = new GlobalStockService(rutaStockGlobal);
 
 // El servicio será la fuente de verdad para el inventario local y sus reservas.
 string rutaInventario = Path.Combine(carpetaDatos, "Inventario.json");
+var servicioInventario = new InventoryService(id, rutaInventario, rutaStockGlobal);
+var servicioStockGlobal = new GlobalStockService(rutaStockGlobal);
+
 string rutaReservas = Path.Combine(carpetaDatos, "Reservas.json");
-var servicioReservas = new InventoryReservationService(rutaInventario,rutaReservas,id);
+var servicioReservas = new InventoryReservationService(servicioInventario, rutaReservas, id);
 // La variable se conserva mientras conectamos también los endpoints de inventario.
 ExistenciaSede[] inventario = servicioReservas.ObtenerInventario();
 
@@ -88,20 +90,26 @@ await rabbit.EscucharAsync(id, async mensaje =>
     // las existencias actualizadas de los productos afectados.
     if (mensaje.Tipo == "CONFIRMAR_DESCUENTO" && respuesta.Aceptada == true)
     {
+        DetallePedido[] detallesConfirmados = respuesta.Detalles is { Length: > 0 }
+            ? respuesta.Detalles
+            : mensaje.Detalles;
         inventario = servicioReservas.ObtenerInventario();
         foreach (ExistenciaSede existencia in inventario)
         {
             bool productoFueModificado = false;
-            foreach (DetallePedido detalle in mensaje.Detalles)
+            foreach (DetallePedido detalle in detallesConfirmados)
             {
-                if (string.Equals(existencia.Producto,detalle.CodigoProducto,StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(existencia.Producto, detalle.CodigoProducto, StringComparison.OrdinalIgnoreCase))
                 {
                     productoFueModificado = true;
                     break;
                 }
             }
             if (productoFueModificado)
+            {
+                servicioStockGlobal.Actualizar(existencia);
                 await rabbit.PublicarActualizacionInventarioAsync(existencia);
+            }
         }
     }
 });
@@ -109,6 +117,7 @@ await rabbit.EscucharAsync(id, async mensaje =>
 await rabbit.EscucharActualizacionesInventarioAsync(id, existencia =>
 {
     // Actualiza la copia local del catálogo con la cantidad enviada por la sede dueña.
+    servicioInventario.AplicarActualizacionGlobal(existencia.IdSede, existencia.Producto, existencia.Cantidad);
     servicioStockGlobal.Actualizar(existencia);
     Console.WriteLine(
         $"Catálogo actualizado: {existencia.Producto} en {existencia.IdSede}, " +
@@ -126,9 +135,9 @@ app.MapGet("/api/ventas/estadisticas", () =>
 app.MapGet("/api/pedidos/historial", () => pedidos);
 app.MapGet("/api/pedidos/pendientes", () => FiltrarPendientes(pedidos));
 // Siempre consulta el inventario local desde el Árbol AVL (InOrder con precios y existencias).
-app.MapGet("/api/inventario/local", () => servicioReservas.ObtenerProductosLocales());
+app.MapGet("/api/inventario/local", () => servicioInventario.ObtenerCatalogoLocal());
 // Devuelve el catálogo global con las existencias conocidas por sede.
-app.MapGet("/api/catalogo/global",() => servicioStockGlobal.ObtenerProductos());
+app.MapGet("/api/catalogo/global", () => servicioInventario.ObtenerCatalogoGlobal());
 app.MapPost("/api/pedidos", async (Pedido nuevoPedido) =>
 {
     try
@@ -212,9 +221,7 @@ app.MapPost("/api/inventario/agregar", async (AgregarStockSolicitud? solicitud) 
 
     try
     {
-        GlobalStockProducto? infoCatalogo = servicioStockGlobal.BuscarProducto(solicitud.Codigo);
-        ExistenciaSede actualizada = await servicioReservas.AgregarStockAsync(solicitud.Codigo, cantidadSumar, infoCatalogo);
-        inventario = servicioReservas.ObtenerInventario();
+        ExistenciaSede actualizada = servicioInventario.AgregarStockLocal(solicitud.Codigo, cantidadSumar);
         servicioStockGlobal.Actualizar(actualizada);
         await rabbit.PublicarActualizacionInventarioAsync(actualizada);
         return Results.Ok(actualizada);
@@ -227,10 +234,14 @@ app.MapPost("/api/inventario/agregar", async (AgregarStockSolicitud? solicitud) 
     {
         return Results.Conflict(error.Message);
     }
+    catch (KeyNotFoundException error)
+    {
+        return Results.NotFound(error.Message);
+    }
 });
 
-app.UseDefaultFiles(); 
-app.UseStaticFiles(); 
+app.UseDefaultFiles();
+app.UseStaticFiles();
 
 app.MapGet("/api/sede/info", () => EstadoSede()); //Devuelve datos del JSON de la sede
 app.MapPost("/api/prueba-mensaje/{sedeDestino}", async (string sedeDestino) => //prueba para el rabbit
@@ -268,7 +279,7 @@ app.MapPost("/api/pedidos/{pedidoId}/entregar", async (string pedidoId) =>
             pedido.MotivoRechazo = servicioRutas.ExplicarDestinoInalcanzable(
             servicioRutas.UbicacionActualVehiculo, pedido.Destino) ?? "No hay ruta alcanzable.";
             pedido.Estado = "Rechazado";
-            PersistenceService.Guardar(Path.Combine(carpetaDatos, "Pedidos.json"),pedidos);
+            PersistenceService.Guardar(Path.Combine(carpetaDatos, "Pedidos.json"), pedidos);
             return Results.BadRequest("No hay ruta alcanzable; se liberaron las reservas.");
         }
         catch (InvalidOperationException error)
@@ -291,7 +302,7 @@ app.MapPost("/api/pedidos/{pedidoId}/entregar", async (string pedidoId) =>
             return Results.Conflict("La ruta dejó de estar disponible después de confirmar el stock.");
         int tiempoTraslado = servicioRutas.TiempoAcumuladoMinutos - tiempoAntes;
         // Solo registra la venta después de confirmar el descuento en todas las sedes.
-        var resultado = OrderService.RegistrarEntrega(pedidoId,pedidos,ventas,id,tiempoTraslado,
+        var resultado = OrderService.RegistrarEntrega(pedidoId, pedidos, ventas, id, tiempoTraslado,
             Path.Combine(carpetaDatos, "Pedidos.json"),
             Path.Combine(carpetaDatos, "ventas.json"));
         pedidos = resultado.Pedidos;
@@ -328,11 +339,11 @@ app.MapPost("/api/entregas/siguiente", async () =>
                 // Si ninguno de los pedidos puede alcanzarse, libera sus reservas.
                 foreach (Pedido pendiente in pendientes)
                 {
-                    await OrderService.CancelarReservasDePedidoAsync(pendiente,id,rabbit);
+                    await OrderService.CancelarReservasDePedidoAsync(pendiente, id, rabbit);
                     pendiente.MotivoRechazo = "No hay ruta alcanzable desde la ubicación actual del vehículo.";
                     pendiente.Estado = "Rechazado";
                 }
-                PersistenceService.Guardar(Path.Combine(carpetaDatos, "Pedidos.json"),pedidos);
+                PersistenceService.Guardar(Path.Combine(carpetaDatos, "Pedidos.json"), pedidos);
             }
             catch (InvalidOperationException error)
             {
@@ -366,7 +377,7 @@ app.MapPost("/api/entregas/siguiente", async () =>
         // Una vez confirmados todos los descuentos, registra las ventas.
         for (int i = 0; i < entregados.Length; i++)
         {
-            var resultado = OrderService.RegistrarEntrega(entregados[i].Id,pedidos,ventas,id,tramo,
+            var resultado = OrderService.RegistrarEntrega(entregados[i].Id, pedidos, ventas, id, tramo,
                 Path.Combine(carpetaDatos, "Pedidos.json"),
                 Path.Combine(carpetaDatos, "ventas.json"));
             pedidos = resultado.Pedidos;
