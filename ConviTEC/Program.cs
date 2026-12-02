@@ -26,11 +26,12 @@ if (!File.Exists(rutaStockGlobal) && File.Exists(rutaStockGlobalSemilla))
 {
     File.Copy(rutaStockGlobalSemilla, rutaStockGlobal);
 }
-var servicioStockGlobal = new GlobalStockService(rutaStockGlobal);
 
 // El servicio será la fuente de verdad para el inventario local y sus reservas.
 string rutaInventario = Path.Combine(carpetaDatos, "Inventario.json");
 var servicioInventario = new InventoryService(id, rutaInventario, rutaStockGlobal);
+var servicioStockGlobal = new GlobalStockService(rutaStockGlobal);
+
 string rutaReservas = Path.Combine(carpetaDatos, "Reservas.json");
 var servicioReservas = new InventoryReservationService(rutaInventario, rutaReservas, id);
 // La variable se conserva mientras conectamos también los endpoints de inventario.
@@ -130,7 +131,7 @@ app.MapGet("/api/pedidos/pendientes", () => FiltrarPendientes(pedidos));
 // Siempre consulta el inventario local desde el Árbol AVL (InOrder con precios y existencias).
 app.MapGet("/api/inventario/local", () => servicioInventario.ObtenerCatalogoLocal());
 // Devuelve el catálogo global con las existencias conocidas por sede.
-app.MapGet("/api/catalogo/global", () => servicioInventario.ObtenerCatalogoGlobal);
+app.MapGet("/api/catalogo/global", () => servicioInventario.ObtenerCatalogoGlobal());
 app.MapPost("/api/pedidos", async (Pedido nuevoPedido) =>
 {
     try
@@ -214,7 +215,6 @@ app.MapPost("/api/inventario/agregar", async (AgregarStockSolicitud? solicitud) 
 
     try
     {
-        GlobalStockProducto? infoCatalogo = servicioStockGlobal.BuscarProducto(solicitud.Codigo);
         ExistenciaSede actualizada = servicioInventario.AgregarStockLocal(solicitud.Codigo, cantidadSumar);
         servicioStockGlobal.Actualizar(actualizada);
         await rabbit.PublicarActualizacionInventarioAsync(actualizada);
