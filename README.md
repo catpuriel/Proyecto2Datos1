@@ -267,272 +267,132 @@ sede ya descontó su stock, el pedido puede quedar pendiente; reintentar la
 entrega vuelve a solicitar confirmación y las sedes ya confirmadas no vuelven
 a descontar.
 
-## Diagrama UML de Clases
+## Diagramas UML
+
+Se separan por área para que cada diagrama sea legible y se pueda revisar por
+partes.
+
+### Modelos de pedidos, ventas e inventario
 
 ```mermaid
 classDiagram
-    class Program {
-        +GET /api/catalogo/global
-        +GET /api/inventario/local
-        +POST /api/inventario/agregar
-        +POST /api/pedidos
-        +POST /api/pedidos/{id}/entregar
-        +POST /api/entregas/siguiente
-        +GET /api/ventas/estadisticas
-    }
-
-    class Producto {
-        +string Codigo
-        +string Nombre
-        +string Descripcion
-        +string Categoria
-        +double Precio
-        +int CantidadLocal
-        +ExistenciaSede[] StockGlobal
-    }
-
-    class ExistenciaSede {
-        +string IdSede
-        +string Producto
-        +int Cantidad
-    }
-
-    class GlobalStockProducto {
-        +string Codigo
-        +string Nombre
-        +string Descripcion
-        +string Categoria
-        +decimal Precio
-        +GlobalStockSede[] StockGlobal
-    }
-
-    class NodoAVL {
-        +Producto producto
-        +NodoAVL left
-        +NodoAVL right
-        +int altura
-    }
-
-    class ArbolAVL {
-        -NodoAVL raiz
-        +Insertar(Producto valor) void
-        +Buscar(string codigo) Producto
-        +Eliminar(string codigo) bool
-        +ArbolInOrder() Producto[]
-    }
-
-    class InventoryService {
-        -ArbolAVL arbolInventarioLocal
-        -Producto[] catalogoGlobal
-        +ObtenerCatalogoLocal() Producto[]
-        +ObtenerCatalogoGlobal() Producto[]
-        +BuscarProductoLocal(string codigo) Producto
-        +AgregarStockLocal(string codigo, int cantidad) ExistenciaSede
-        +ActualizarStockExactoLocal(string codigo, int cantidad) ExistenciaSede
-        +ReservarStockTemporal(string codigo, int cantidad) bool
-        +ConfirmarReserva(string codigo, int cantidad) ExistenciaSede
-        +LiberarReserva(string codigo, int cantidad) void
-        +AplicarActualizacionGlobal(ExistenciaSede existencia) void
-    }
-
-    class ArregloDinamico~T~ {
-        -T[] elementos
-        -int cantidad
-        +Agregar(T elemento) void
-        +AArreglo() T[]
-    }
-
-    class ColaPropia~T~ {
-        -T[] elementos
-        -int cantidad
-        +Encolar(T elemento) void
-        +Desencolar() T
-        +AArreglo() T[]
-    }
-
-    class Graph {
-        -string[] names
-        -int[,] matrix
-        -int count
-        +LoadFromJson(string path) Graph
-        +AddVertex(string name) int
-        +AddEdge(string a, string b, int minutes) void
-        +IndexOf(string name) int
-    }
-
-    class Dijkstra {
-        +Run(Graph g, int source, out int[] dist, out int[] prev) void
-        +GetPath(Graph g, int[] dist, int[] prev, int target) string[]
-    }
-
     class Pedido {
-        +string Id
-        +DateTime FechaCreacion
-        +string Estado
-        +string SedeOrigen
-        +string Destino
-        +string MotivoRechazo
-        +DetallePedido[] Detalles
-        +string[] SedesParticipantes
+        +Id
+        +Estado
+        +SedeOrigen
+        +Destino
+        +SedesParticipantes
     }
 
     class DetallePedido {
-        +string CodigoProducto
-        +int Cantidad
-        +decimal PrecioUnitario
+        +CodigoProducto
+        +Cantidad
+        +PrecioUnitario
     }
 
     class Venta {
-        +string Id
-        +string PedidoId
-        +string SedeId
-        +DateTime Fecha
-        +DetallePedido[] Detalles
-        +decimal MontoTotal
-        +int TiempoTrasladoMinutos
-        +decimal Rendimiento
+        +Id
+        +PedidoId
+        +MontoTotal
+        +TiempoTrasladoMinutos
     }
 
     class ReservaTemporal {
-        +string PedidoId
-        +DetallePedido[] Detalles
-        +string Estado
+        +PedidoId
+        +Estado
     }
 
     class MensajeRabbit {
-        +string Tipo
-        +string PedidoId
-        +string SolicitudId
-        +string SedeOrigen
-        +string SedeDestino
-        +string ReplyTo
-        +string CorrelationId
-        +DetallePedido[] Detalles
-        +bool? Aceptada
-        +string MensajeRespuesta
+        +Tipo
+        +PedidoId
+        +SedeOrigen
+        +SedeDestino
+        +Aceptada
     }
 
-    class OrdenamientoPropio {
-        +MergeSortPorRendimiento(PedidoRendimiento[] pedidos) void
-        +CalcularProductoEstrella(Venta[] ventas) ProductoEstrellaResultado
-        +CalcularMontoPedido(Pedido pedido) decimal
+    class Producto {
+        +Codigo
+        +Nombre
+        +Categoria
+        +Precio
+        +CantidadLocal
     }
 
-    class InventoryReservationService {
-        -InventoryService servicioInventario
-        -ReservaTemporal[] reservas
-        -string sedeId
-        +ObtenerProductosLocales() Producto[]
-        +ObtenerInventario() ExistenciaSede[]
-        +AgregarStockAsync(string codigo, int cantidad) Task~ExistenciaSede~
-        +ActualizarExistenciaAsync(ExistenciaSede existencia) Task~ExistenciaSede~
-        +ProcesarSolicitudAsync(MensajeRabbit solicitud) Task~MensajeRabbit~
+    class ExistenciaSede {
+        +IdSede
+        +Producto
+        +Cantidad
     }
 
-    class GlobalStockService {
-        -GlobalStockProducto[] productos
-        +ObtenerProductos() GlobalStockProducto[]
-        +BuscarProducto(string codigo) GlobalStockProducto
-        +Actualizar(ExistenciaSede existencia) void
+    class GlobalStockProducto {
+        +Codigo
+        +Nombre
     }
 
-    class RoutingService {
-        -Graph grafo
-        +string UbicacionActualVehiculo
-        +int TiempoAcumuladoMinutos
-        +int HoraSalida
-        +EsDestinoAlcanzable(string origen, string destino) bool
-        +CalcularSiguienteEntrega(Pedido[] pendientes) Pedido[]
-        +IniciarNuevaSalida(int hora) void
+    class GlobalStockSede {
+        +IdSede
+        +Cantidad
     }
 
-    class OrderService {
-        +CrearPedidoDistribuidoAsync(...) Task~Pedido[]~
-        +ConfirmarReservasAsync(...) Task
-        +CancelarReservasDePedidoAsync(...) Task
-        +RegistrarEntrega(...) ResultadoEntrega
-    }
+    Pedido *-- DetallePedido
+    Venta *-- DetallePedido
+    ReservaTemporal *-- DetallePedido
+    MensajeRabbit *-- DetallePedido
+    Pedido --> Venta : genera al entregar
+    Producto *-- ExistenciaSede
+    GlobalStockProducto *-- GlobalStockSede
+```
 
-    class StatsService {
-        +ObtenerPeoresPedidos(PedidoRendimiento[] pedidos) PedidoRendimiento[]
-        +ObtenerProductoEstrella(Venta[] ventas) ProductoEstrellaResultado
-        +ObtenerResumen(Venta[] ventas, PedidoRendimiento[] pedidos) ResumenEstadisticas
-    }
+### Servicios y comunicación distribuida
 
-    class RabbitMqService {
-        +IniciarAsync(string sedeActualId) Task
-        +SolicitarRespuestaAsync(MensajeRabbit solicitud, TimeSpan timeout) Task~MensajeRabbit~
-        +ResponderAsync(MensajeRabbit solicitud, MensajeRabbit respuesta) Task
-        +PublicarActualizacionInventarioAsync(ExistenciaSede existencia) Task
-        +EscucharAsync(string sedeId, Func handler) Task
-        +EscucharActualizacionesInventarioAsync(...) Task
-    }
+```mermaid
+classDiagram
+    class Program
+    class OrderService
+    class InventoryReservationService
+    class InventoryService
+    class GlobalStockService
+    class RabbitMqService
+    class PersistenceService
 
-    class PersistenceService {
-        +Cargar~T~(string ruta) T[]
-        +Guardar~T~(string ruta, T[] datos) void
-    }
-
-    class ResumenEstadisticas {
-        +Venta[] HistorialVentas
-        +ProductoEstrellaResultado ProductoEstrella
-        +PedidoRendimiento[] PeoresPedidos
-    }
-
-    class PedidoRendimiento {
-        +string IdPedido
-        +string Destino
-        +decimal MontoTotal
-        +int TiempoTrasladoMinutos
-        +CalcularRendimiento() decimal
-    }
-
-    class ProductoEstrellaResultado {
-        +string CodigoProducto
-        +string NombreProducto
-        +decimal IngresoTotal
-    }
-
-    Program --> InventoryService
+    Program --> OrderService
     Program --> InventoryReservationService
     Program --> GlobalStockService
-    Program --> OrderService
     Program --> RabbitMqService
-    Program --> RoutingService
-    Program --> StatsService
 
-    ArbolAVL *-- NodoAVL
-    NodoAVL --> Producto
-    Pedido *-- DetallePedido
-    Venta *-- DetallePedido
-    ReservaTemporal *-- DetallePedido
-    MensajeRabbit *-- DetallePedido
-    InventoryService *-- ArbolAVL
-    InventoryService ..> PersistenceService : carga y guarda JSON
-    InventoryService ..> ExistenciaSede : representa stock
-    InventoryReservationService --> InventoryService : delega stock local
-    InventoryReservationService --> ReservaTemporal
-    InventoryReservationService ..> PersistenceService
-    GlobalStockService --> GlobalStockProducto
-    GlobalStockProducto *-- GlobalStockSede
+    OrderService ..> GlobalStockService : consulta stock
+    OrderService ..> RabbitMqService : coordina reservas
+    OrderService ..> PersistenceService : guarda pedidos y ventas
+
+    InventoryReservationService --> InventoryService : administra stock local
+    InventoryReservationService ..> RabbitMqService : procesa solicitudes
+    InventoryReservationService ..> PersistenceService : guarda reservas
+    GlobalStockService ..> PersistenceService : guarda catálogo
+```
+
+### Rutas y estadísticas
+
+```mermaid
+classDiagram
+    class RoutingService
+    class Graph
+    class Dijkstra
+    class Pedido
+    class StatsService
+    class OrdenamientoPropio
+    class Venta
+    class PedidoRendimiento
+    class ResumenEstadisticas
+    class ProductoEstrellaResultado
+
     RoutingService --> Graph
-    RoutingService ..> Dijkstra
-    RoutingService ..> Pedido
-    OrderService ..> RabbitMqService
-    OrderService ..> GlobalStockService
-    OrderService ..> PersistenceService
-    RabbitMqService ..> MensajeRabbit
-    RabbitMqService ..> ExistenciaSede
-    Pedido *-- DetallePedido
-    Pedido --> Venta
-    Venta *-- DetallePedido
-    ReservaTemporal *-- DetallePedido
-    MensajeRabbit *-- DetallePedido
-    StatsService ..> OrdenamientoPropio
+    RoutingService ..> Dijkstra : calcula rutas
+    RoutingService ..> Pedido : organiza entregas
+
     StatsService ..> Venta
     StatsService ..> PedidoRendimiento
+    StatsService ..> OrdenamientoPropio
     StatsService ..> ResumenEstadisticas
-    OrdenamientoPropio ..> PedidoRendimiento
     OrdenamientoPropio ..> ProductoEstrellaResultado
 ```
 
