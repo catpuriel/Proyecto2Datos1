@@ -1,0 +1,78 @@
+<mxfile host="app.diagrams.net" agent="ConviTEC">
+  <diagram id="d1" name="DI2 Alternativa A">
+    <mxGraphModel dx="1240" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1040" pageHeight="520" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="2" value="Alternativa A (Seleccionada): Arquitectura Orientada a Eventos + Árbol AVL + Matriz de Adyacencia" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1e3a8a;strokeColor=#1e3a8a;fontColor=#ffffff;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="35" y="15" width="960" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="3" value="Interfaz Web Local&lt;br&gt;(ConviTEC/wwwroot)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#334155;fontColor=#0f172a;fontSize=11;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="35" y="185" width="175" height="68" as="geometry" />
+        </mxCell>
+        <mxCell id="4" value="Backend Sede&lt;br&gt;(.NET Minimal API)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#1d4ed8;fontColor=#0f172a;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="295" y="185" width="180" height="68" as="geometry" />
+        </mxCell>
+        <mxCell id="5" value="ArbolAVL&lt;br&gt;Catálogo Local O(log n)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#15803d;fontColor=#0f172a;fontSize=11;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="585" y="70" width="240" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="6" value="Graph Matriz int[,] +&lt;br&gt;Dijkstra Paso a Paso" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#b45309;fontColor=#0f172a;fontSize=11;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="585" y="146" width="240" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="7" value="Copia Local Catálogo Global&lt;br&gt;Data/{Sede}/globalStock.json" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#15803d;fontColor=#0f172a;fontSize=11;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="585" y="222" width="240" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="8" value="OrdenamientoPropio&lt;br&gt;MergeSort O(n log n)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#6d28d9;fontColor=#0f172a;fontSize=11;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="585" y="298" width="240" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="9" value="RabbitMQ&lt;br&gt;Broker" style="ellipse;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#b91c1c;fontColor=#7f1d1d;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="315" y="395" width="140" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="10" value="Otras 3 Sedes Independientes&lt;br&gt;(SJ / ALA / LIB / LIM)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#334155;fontColor=#0f172a;fontSize=11;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="615" y="400" width="230" height="68" as="geometry" />
+        </mxCell>
+        <mxCell id="11" value="REST / JSON" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#334155;strokeWidth=1.6;endArrow=block;endFill=1;fontSize=10;fontColor=#1e293b;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="3" target="4">
+          <mxGeometry relative="1" as="geometry"></mxGeometry>
+        </mxCell>
+        <mxCell id="12" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#334155;strokeWidth=1.6;endArrow=block;endFill=1;fontSize=10;fontColor=#1e293b;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="4" target="5">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="525" y="219" />
+              <mxPoint x="525" y="98" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="13" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#334155;strokeWidth=1.6;endArrow=block;endFill=1;fontSize=10;fontColor=#1e293b;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="4" target="6">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="525" y="219" />
+              <mxPoint x="525" y="174" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="14" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#334155;strokeWidth=1.6;endArrow=block;endFill=1;fontSize=10;fontColor=#1e293b;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="4" target="7">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="525" y="219" />
+              <mxPoint x="525" y="250" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="15" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#334155;strokeWidth=1.6;endArrow=block;endFill=1;fontSize=10;fontColor=#1e293b;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="4" target="8">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="525" y="219" />
+              <mxPoint x="525" y="326" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="16" value="Direct: Reservas/Rollback&lt;br&gt;Fanout: Sync Stock" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1d4ed8;strokeWidth=1.8;startArrow=block;startFill=1;endArrow=block;endFill=1;fontSize=10;fontColor=#1e3a8a;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="4" target="9">
+          <mxGeometry relative="1" as="geometry"></mxGeometry>
+        </mxCell>
+        <mxCell id="17" value="Mensajes Asíncronos" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1d4ed8;strokeWidth=1.8;startArrow=block;startFill=1;endArrow=block;endFill=1;fontSize=10;fontColor=#1e3a8a;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="9" target="10">
+          <mxGeometry relative="1" as="geometry"></mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
