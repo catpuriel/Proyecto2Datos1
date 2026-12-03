@@ -4,7 +4,7 @@
 **Escuela:** Escuela de Ingeniería en Computadores  
 **Curso:** CE1103 Algoritmos y Estructuras de Datos 1  
 **Proyecto:** ConviTEC — Inventario Distribuido y Sistema de Pedidos  
-**Integrantes:** Gabriel, Jordanny, Evan y Fabricio  
+**Integrantes:** Evan Alejandro Umaña Sojo, Fabricio Guillén Acevedo, Gabriel Picado Jiménez y Jordanny Steven Hernández Mora  
 
 ---
 
@@ -52,17 +52,8 @@ Para el diseño de la arquitectura de almacenamiento local, sincronización de i
 - **Red de rutas:** Grafo no dirigido ponderado implementado con **Matriz de Adyacencia** (`int[,]`) + **Dijkstra** paso a paso con consolidación por destino.
 - **Estadísticas:** **MergeSort** propio ($O(n \log n)$ garantizado y estable) sobre arreglos nativos para Peores Pedidos y recorrido lineal sobre `Venta[]` para Producto Estrella.
 
-```mermaid
-flowchart TB
-    UI["Interfaz Web Local (wwwroot)"] --> API["Backend Sede (.NET Minimal API)"]
-    API --> AVL["ArbolAVL (Catálogo Local O(log n))"]
-    API --> GM["Graph Matriz de Adyacencia + Dijkstra"]
-    API --> GS["Copia Local Catálogo Global (Data/Sede/globalStock.json)"]
-    API --> MS["OrdenamientoPropio (MergeSort O(n log n))"]
-    API <-->|Direct: Reservas/Rollback| RMQ(("RabbitMQ Broker"))
-    API <-->|Fanout: Actualización de Stock| RMQ
-    RMQ <--> Otras["Otras 3 Sedes Independientes"]
-```
+![DI2 - Alternativa A](docs/diagramas/di2-alternativa-a.png)  
+*Archivo editable draw.io:* [`docs/diagramas/di2-alternativa-a.drawio`](docs/diagramas/di2-alternativa-a.drawio)
 
 ### 2.2 Alternativa B — Arquitectura de Consulta Síncrona Bajo Demanda (RPC) con Árbol N-ario por Categorías y Lista de Adyacencia
 
@@ -71,15 +62,8 @@ flowchart TB
 - **Red de rutas:** Representada mediante **Listas de Adyacencia** (menor memoria para grafos muy grandes y dispersos, pero no cumple con la matriz de adyacencia solicitada).
 - **Estadísticas:** Ordenamiento por inserción (**InsertionSort**, $O(n^2)$ en el peor caso) sobre arreglos de pedidos entregados.
 
-```mermaid
-flowchart TB
-    UI2["Interfaz Web Local"] --> API2["Backend Sede (RPC Síncrono)"]
-    API2 --> Nario["Árbol N-ario por Categorías + Listas Simples O(n)"]
-    API2 --> LA["Lista de Adyacencia + Dijkstra"]
-    API2 --> IS["InsertionSort O(n^2)"]
-    API2 -->|RPC Bloqueante en Cada Consulta| RMQ2(("RabbitMQ RPC"))
-    RMQ2 -->|Espera 3 Respuestas Síncronas| Sedes2["Otras 3 Sedes"]
-```
+![DI2 - Alternativa B](docs/diagramas/di2-alternativa-b.png)  
+*Archivo editable draw.io:* [`docs/diagramas/di2-alternativa-b.drawio`](docs/diagramas/di2-alternativa-b.drawio)
 
 ---
 
@@ -114,60 +98,15 @@ Se selecciona la **Alternativa A** por cuatro razones técnicas y de ingeniería
 
 Cada sede ejecuta la misma aplicación `.NET` con argumentos propios (`--sede`, `--id`, `--port`) y su carpeta aislada `ConviTEC/Data/{SedeId}/`, garantizando separación limpia entre interfaz (`wwwroot/`), servicios de negocio (`Services/`), estructuras de datos propias (`Structures/`), algoritmos (`Algorithms/`) y persistencia (`PersistenceService`).
 
-```mermaid
-flowchart LR
-    subgraph Sede["Instancia Independiente de Sede (Ej: SJ :5001)"]
-        W["Frontend Web (index.html + app.js)"] --> P["REST API (Program.cs)"]
-        P --> INV["InventoryReservationService"]
-        INV --> AVL["ArbolAVL (Catálogo Local)"]
-        P --> GS["GlobalStockService (Copia Local)"]
-        P --> ORD["OrderService"]
-        P --> RUT["RoutingService"]
-        RUT --> GR["Graph int[,] + Dijkstra"]
-        P --> ST["StatsService"]
-        ST --> MS["OrdenamientoPropio (MergeSort)"]
-        INV --> FS["Data/{SedeId}/*.json"]
-        GS --> FS
-        ORD --> FS
-    end
-    P <--> RMQ(("RabbitMQ: direct + fanout"))
-```
+![DI3 - Arquitectura de Componentes por Sede](docs/diagramas/di3-arquitectura-sede.png)  
+*Archivo editable draw.io:* [`docs/diagramas/di3-arquitectura-sede.drawio`](docs/diagramas/di3-arquitectura-sede.drawio)
 
 ### 5.2 Protocolo Distribuido de Pedidos, Reservas y Rollback (RabbitMQ)
 
 El flujo asegura consistencia sin base de datos compartida y evita viajes fallidos (aportando a **RNF-04** y **RNF-05**):
 
-```mermaid
-sequenceDiagram
-    participant UI as Dependiente (Sede A)
-    participant API as Sede A (OrderService)
-    participant D as RoutingService (Dijkstra)
-    participant RMQ as RabbitMQ Broker
-    participant B as Sede B (Proveedora)
-
-    UI->>API: POST /api/pedidos (productos + destino)
-    API->>D: ExplicarDestinoInalcanzable(Sede A, destino)
-    alt Destino inalcanzable (Ej: Liberia -> Cartago)
-        D-->>API: Motivo de rechazo
-        API-->>UI: 400 Rechazado (sin tocar inventarios)
-    else Destino alcanzable
-        API->>RMQ: Direct RESERVAR_STOCK -> sede.B
-        RMQ->>B: Entrega solicitud de reserva
-        B->>B: Valida stock en ArbolAVL y guarda Reservas.json
-        B-->>RMQ: RESERVA_OK / RESERVA_RECHAZADA
-        RMQ-->>API: Respuesta con CorrelationId
-        alt Todas las sedes aceptan
-            API-->>UI: 200 Pedido Pendiente
-            Note over API,B: Al despachar (11:00 a.m. / 3:00 p.m.) via Dijkstra:
-            API->>RMQ: Direct CONFIRMAR_DESCUENTO -> sede.B
-            B->>B: Descuenta Inventario.json + reconstruye ArbolAVL
-            B->>RMQ: Fanout ACTUALIZAR_STOCK -> Todas las sedes
-        else Alguna sede falla o timeout
-            API->>RMQ: Direct CANCELAR_RESERVA -> Sedes ya reservadas
-            API-->>UI: 400 Pedido Rechazado y reservas liberadas
-        end
-    end
-```
+![DI3 - Protocolo Distribuido RabbitMQ](docs/diagramas/di3-secuencia-rabbitmq.png)  
+*Archivo editable draw.io:* [`docs/diagramas/di3-secuencia-rabbitmq.drawio`](docs/diagramas/di3-secuencia-rabbitmq.drawio)
 
 ---
 
@@ -177,13 +116,13 @@ El diseño final se validó mediante compilación, auditoría estática del cód
 
 | ID / Dimensión | Criterio de Validación y Evidencia en el Sistema | Resultado |
 | :--- | :--- | :--- |
-| **RF-01 y RNF-01** | `InventoryReservationService` carga `Data/{SedeId}/Inventario.json` en `ArbolAVL`, ejecuta consultas locales por `ArbolInOrder()` (`GET /api/inventario/local`), búsquedas en $O(\log n)$ con `Buscar()`, e incorporación de unidades (`POST /api/inventario/agregar`). Auditoría de código confirma **0 usos** de `List<T>`, `Dictionary`, `Queue`, `Stack`, `HashSet` o LINQ. | ✅ Cumple |
-| **RF-02 y RNF-02** | Cada sede mantiene su propia carpeta `Data/{SedeId}/` incluyendo `globalStock.json` aislado (sin archivos compartidos) y sincroniza cambios vía exchange `fanout` de RabbitMQ. Al cerrar con `Ctrl+C` y reabrir, `PersistenceService` reconstruye el `ArbolAVL`, pedidos, reservas y ventas desde JSON. | ✅ Cumple |
-| **RF-03 y RF-04** | Pedido en `Liberia` hacia `Cañas` con stock ubicado en `San José` o `Alajuela` reserva por RabbitMQ y se **acepta** (traslado previo sin costo/tiempo). Pedido de `Liberia → Cartago` o `San José → Cañas` se **rechaza** antes de descontar stock con explicación clara, y fallos parciales ejecutan `CANCELAR_RESERVA`. | ✅ Cumple |
-| **RF-05 y RF-06** | `Graph.LoadFromJson("Data/rutas.json")` carga las 15 rutas en `int[,]`. `RoutingService.CalcularSiguienteEntrega()` ejecuta Dijkstra desde `UbicacionActualVehiculo`, elige el destino más cercano, consolida múltiples pedidos de un mismo destino en 1 sola visita, actualiza ubicación y recalcula Dijkstra hasta completar la salida (11:00 a.m. o 3:00 p.m.). | ✅ Cumple |
-| **RF-07 y RF-08** | Al entregarse cada pedido se registra `Venta` con `TiempoTrasladoMinutos` y `MontoTotal`. `StatsService` + `OrdenamientoPropio` calculan el Producto Estrella por ingresos y ordenan Peores Pedidos con `MergeSort` propio. Pruebas con listas vacías y `tiempo = 0` validan ausencia de excepciones y de `NaN`. | ✅ Cumple |
-| **RNF-03 (Sedes dinámicas)** | `Program.cs` y `RabbitMqService.IniciarAsync(id)` soportan tanto las 4 sedes por defecto como sedes personalizadas pasadas por `--sede` y `--id` presentes en `rutas.json`. | ✅ Cumple |
-| **RNF-04 (Salud y seguridad pública)** | Consolidar pedidos por destino y calcular rutas óptimas en 2 salidas fijas reduce el tiempo total en carretera de los repartidores y bloquea viajes a componentes sin conexión vial. | ✅ Cumple |
-| **RNF-05 (Carbono neto cero y ambiental)** | El cálculo de rutas mínimas con Dijkstra + consolidación de entregas + rechazo preventivo de rutas inalcanzables minimizan kilómetros recorridos, combustible y emisiones de $\text{CO}_2$. | ✅ Cumple |
-| **RNF-06 y RNF-07 (Costo total de vida y recursos)** | Ejecución ligera en .NET sin licencias de SGBD, memoria acotada ($O(\log n)$ AVL, matriz compacta) y bajo tráfico de red por eventos incrementales. | ✅ Cumple |
-| **RNF-08 (Cultural y social)** | Clientes en Guanacaste (`Liberia`/`Cañas`) y el Caribe (`Limón`) pueden ordenar productos almacenados en el GAM (`San José`/`Alajuela`) desde su sede regional. | ✅ Cumple |
+| **RF-01 y RNF-01** | `InventoryReservationService` carga `Data/{SedeId}/Inventario.json` en `ArbolAVL`, ejecuta consultas locales por `ArbolInOrder()` (`GET /api/inventario/local`), búsquedas en $O(\log n)$ con `Buscar()`, e incorporación de unidades (`POST /api/inventario/agregar`). Auditoría de código confirma **0 usos** de `List<T>`, `Dictionary`, `Queue`, `Stack`, `HashSet` o LINQ. | Cumple |
+| **RF-02 y RNF-02** | Cada sede mantiene su propia carpeta `Data/{SedeId}/` incluyendo `globalStock.json` aislado (sin archivos compartidos) y sincroniza cambios vía exchange `fanout` de RabbitMQ. Al cerrar con `Ctrl+C` y reabrir, `PersistenceService` reconstruye el `ArbolAVL`, pedidos, reservas y ventas desde JSON. | Cumple |
+| **RF-03 y RF-04** | Pedido en `Liberia` hacia `Cañas` con stock ubicado en `San José` o `Alajuela` reserva por RabbitMQ y se **acepta** (traslado previo sin costo/tiempo). Pedido de `Liberia → Cartago` o `San José → Cañas` se **rechaza** antes de descontar stock con explicación clara, y fallos parciales ejecutan `CANCELAR_RESERVA`. | Cumple |
+| **RF-05 y RF-06** | `Graph.LoadFromJson("Data/rutas.json")` carga las 15 rutas en `int[,]`. `RoutingService.CalcularSiguienteEntrega()` ejecuta Dijkstra desde `UbicacionActualVehiculo`, elige el destino más cercano, consolida múltiples pedidos de un mismo destino en 1 sola visita, actualiza ubicación y recalcula Dijkstra hasta completar la salida (11:00 a.m. o 3:00 p.m.). | Cumple |
+| **RF-07 y RF-08** | Al entregarse cada pedido se registra `Venta` con `TiempoTrasladoMinutos` y `MontoTotal`. `StatsService` + `OrdenamientoPropio` calculan el Producto Estrella por ingresos y ordenan Peores Pedidos con `MergeSort` propio. Pruebas con listas vacías y `tiempo = 0` validan ausencia de excepciones y de `NaN`. | Cumple |
+| **RNF-03 (Sedes dinámicas)** | `Program.cs` y `RabbitMqService.IniciarAsync(id)` soportan tanto las 4 sedes por defecto como sedes personalizadas pasadas por `--sede` y `--id` presentes en `rutas.json`. | Cumple |
+| **RNF-04 (Salud y seguridad pública)** | Consolidar pedidos por destino y calcular rutas óptimas en 2 salidas fijas reduce el tiempo total en carretera de los repartidores y bloquea viajes a componentes sin conexión vial. | Cumple |
+| **RNF-05 (Carbono neto cero y ambiental)** | El cálculo de rutas mínimas con Dijkstra + consolidación de entregas + rechazo preventivo de rutas inalcanzables minimizan kilómetros recorridos, combustible y emisiones de $\text{CO}_2$. | Cumple |
+| **RNF-06 y RNF-07 (Costo total de vida y recursos)** | Ejecución ligera en .NET sin licencias de SGBD, memoria acotada ($O(\log n)$ AVL, matriz compacta) y bajo tráfico de red por eventos incrementales. | Cumple |
+| **RNF-08 (Cultural y social)** | Clientes en Guanacaste (`Liberia`/`Cañas`) y el Caribe (`Limón`) pueden ordenar productos almacenados en el GAM (`San José`/`Alajuela`) desde su sede regional. | Cumple |

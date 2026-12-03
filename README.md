@@ -17,7 +17,7 @@ RabbitMQ.
 Los comandos de esta guía se ejecutan desde la raíz del repositorio.
 
 ```bash
-git clone <URL_DEL_REPOSITORIO>
+git clone https://github.com/catpuriel/Proyecto2Datos1.git
 cd ProyectoDatos2
 git switch feature/paso4-rabbitmq
 git pull origin feature/paso4-rabbitmq
@@ -64,13 +64,33 @@ no necesariamente cambia la contraseña de un volumen ya creado.
 
 ## Ejecutar una sede
 
-La API requiere los argumentos `--sede`, `--id` y `--port`. En Bash, exporta
-las variables de conexión en la misma terminal donde vas a iniciar cada API:
+La API requiere los argumentos `--sede`, `--id` y `--port`. Configura las variables
+de conexión en la misma terminal donde vas a iniciar cada API:
+
+**Linux / macOS (Bash):**
 
 ```bash
 export RABBITMQ_HOST=localhost
 export RABBITMQ_USER=convitec
 export RABBITMQ_PASSWORD='elige_una_clave_local'
+dotnet run --project ConviTEC/ConviTEC.csproj -- --sede LIB --id LIB --port 5001
+```
+
+**Windows (PowerShell):**
+
+```powershell
+$env:RABBITMQ_HOST="localhost"
+$env:RABBITMQ_USER="convitec"
+$env:RABBITMQ_PASSWORD="elige_una_clave_local"
+dotnet run --project ConviTEC/ConviTEC.csproj -- --sede LIB --id LIB --port 5001
+```
+
+**Windows (CMD / Símbolo del sistema):**
+
+```cmd
+set RABBITMQ_HOST=localhost
+set RABBITMQ_USER=convitec
+set RABBITMQ_PASSWORD=elige_una_clave_local
 dotnet run --project ConviTEC/ConviTEC.csproj -- --sede LIB --id LIB --port 5001
 ```
 
@@ -87,8 +107,10 @@ IDs de sede admitidos:
 | `SJ` o `SAN` | San José |
 | `LIM` | Limón |
 
-Para iniciar otra sede en la misma computadora, abre otra terminal, exporta las
+Para iniciar otra sede en la misma computadora, abre otra terminal, configura las
 variables y usa un ID y puerto distintos:
+
+**Linux / macOS (Bash):**
 
 ```bash
 export RABBITMQ_HOST=localhost
@@ -97,11 +119,33 @@ export RABBITMQ_PASSWORD='elige_una_clave_local'
 dotnet run --project ConviTEC/ConviTEC.csproj -- --sede ALA --id ALA --port 5002
 ```
 
+**Windows (PowerShell):**
+
+```powershell
+$env:RABBITMQ_HOST="localhost"
+$env:RABBITMQ_USER="convitec"
+$env:RABBITMQ_PASSWORD="elige_una_clave_local"
+dotnet run --project ConviTEC/ConviTEC.csproj -- --sede ALA --id ALA --port 5002
+```
+
+**Windows (CMD):**
+
+```cmd
+set RABBITMQ_HOST=localhost
+set RABBITMQ_USER=convitec
+set RABBITMQ_PASSWORD=elige_una_clave_local
+dotnet run --project ConviTEC/ConviTEC.csproj -- --sede ALA --id ALA --port 5002
+```
+
 La API escucha actualmente en `http://localhost:<puerto>`. Puedes comprobar
 que inició con:
 
 ```bash
+# Linux / macOS
 curl http://localhost:5001/api/sede/info
+
+# Windows (PowerShell / CMD)
+curl.exe http://localhost:5001/api/sede/info
 ```
 
 ## Ejecutar sedes en varias computadoras
@@ -109,15 +153,33 @@ curl http://localhost:5001/api/sede/info
 Una computadora hospeda RabbitMQ y cada computadora puede ejecutar una sede.
 
 1. En la anfitriona, sigue la sección de configuración de RabbitMQ.
-2. Averigua su IP privada y permite conexiones entrantes al puerto `5672` en el
-   firewall.
+2. Averigua su IP privada (`ipconfig` en Windows o `ip addr` en Linux) y permite
+   conexiones entrantes al puerto `5672` en el firewall.
 3. En cada computadora que ejecute una sede, configura las mismas credenciales
    y apunta `RABBITMQ_HOST` a la IP o nombre de la anfitriona. Por ejemplo:
+
+   **Linux / macOS (Bash):**
 
    ```bash
    export RABBITMQ_HOST=192.168.1.50
    export RABBITMQ_USER=convitec
    export RABBITMQ_PASSWORD='la_misma_clave_del_broker'
+   ```
+
+   **Windows (PowerShell):**
+
+   ```powershell
+   $env:RABBITMQ_HOST="192.168.1.50"
+   $env:RABBITMQ_USER="convitec"
+   $env:RABBITMQ_PASSWORD="la_misma_clave_del_broker"
+   ```
+
+   **Windows (CMD):**
+
+   ```cmd
+   set RABBITMQ_HOST=192.168.1.50
+   set RABBITMQ_USER=convitec
+   set RABBITMQ_PASSWORD=la_misma_clave_del_broker
    ```
 
 4. Inicia en cada computadora una sede distinta con su ID y puerto local.
@@ -193,7 +255,7 @@ En los datos semilla, `AA08` tiene stock en Alajuela. Inicia RabbitMQ y las
 APIs de `LIB` y `ALA`; el pedido de ejemplo sale de Liberia y llega a Cañas.
 
 Primero consulta el catálogo y el inventario para confirmar el estado de los
-datos:
+datos (en Windows usa `curl.exe` en lugar de `curl`):
 
 ```bash
 curl http://localhost:5001/api/catalogo/global
@@ -202,19 +264,37 @@ curl http://localhost:5001/api/inventario/local
 
 Crea el pedido:
 
+**Linux / macOS (Bash):**
+
 ```bash
 curl -X POST http://localhost:5001/api/pedidos \
   -H 'Content-Type: application/json' \
   -d '{"destino":"Cañas","detalles":[{"codigoProducto":"AA08","cantidad":1,"precioUnitario":700}]}'
 ```
 
+**Windows (PowerShell):**
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "http://localhost:5001/api/pedidos" `
+  -ContentType "application/json" `
+  -Body '{"destino":"Cañas","detalles":[{"codigoProducto":"AA08","cantidad":1,"precioUnitario":700}]}'
+```
+
 La respuesta contiene el ID del pedido. Úsalo para completar la entrega:
+
+**Linux / macOS (Bash):**
 
 ```bash
 curl -X POST http://localhost:5001/api/pedidos/ID_DEL_PEDIDO/entregar
 ```
 
-Verifica el pedido, las existencias y la venta:
+**Windows (PowerShell):**
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "http://localhost:5001/api/pedidos/ID_DEL_PEDIDO/entregar"
+```
+
+Verifica el pedido, las existencias y la venta (en Windows usa `curl.exe`):
 
 ```bash
 curl http://localhost:5001/api/pedidos/historial
@@ -267,209 +347,36 @@ sede ya descontó su stock, el pedido puede quedar pendiente; reintentar la
 entrega vuelve a solicitar confirmación y las sedes ya confirmadas no vuelven
 a descontar.
 
-## Diagrama UML de Clases
+## Diagramas UML
 
-```mermaid
-classDiagram
-    class Producto {
-        +string Codigo
-        +string Nombre
-        +string Descripcion
-        +string Categoria
-        +double Precio
-        +int CantidadLocal
-        +ExistenciaSede[] StockGlobal
-    }
+Se separan por área para que cada diagrama sea legible y se pueda revisar por
+partes.
 
-    class ProductoInventario {
-        +string Codigo
-        +string Nombre
-        +string Descripcion
-        +string Categoria
-        +decimal Precio
-        +int CantidadLocal
-    }
+### Modelos de pedidos, ventas e inventario
 
-    class ExistenciaSede {
-        +string IdSede
-        +string Producto
-        +int Cantidad
-    }
+![Diagrama UML - Modelos](docs/diagramas/uml-01-modelos.png)  
+*Archivo editable draw.io:* [`docs/diagramas/uml-01-modelos.drawio`](docs/diagramas/uml-01-modelos.drawio)
 
-    class GlobalStockProducto {
-        +string Codigo
-        +string Nombre
-        +string Descripcion
-        +string Categoria
-        +decimal Precio
-        +GlobalStockSede[] StockGlobal
-    }
+### Servicios y comunicación distribuida
 
-    class NodoAVL {
-        +Producto producto
-        +NodoAVL left
-        +NodoAVL right
-        +int altura
-    }
+![Diagrama UML - Servicios y Comunicación Distribuida](docs/diagramas/uml-02-servicios.png)  
+*Archivo editable draw.io:* [`docs/diagramas/uml-02-servicios.drawio`](docs/diagramas/uml-02-servicios.drawio)
 
-    class ArbolAVL {
-        -NodoAVL raiz
-        +Insertar(Producto valor) void
-        +Buscar(string codigo) Producto
-        +Eliminar(string codigo) bool
-        +ArbolInOrder() Producto[]
-    }
+### Rutas y estadísticas
 
-    class ArregloDinamico~T~ {
-        -T[] elementos
-        -int cantidad
-        +Agregar(T elemento) void
-        +AArreglo() T[]
-    }
+![Diagrama UML - Rutas y Estadísticas](docs/diagramas/uml-03-rutas-estadisticas.png)  
+*Archivo editable draw.io:* [`docs/diagramas/uml-03-rutas-estadisticas.drawio`](docs/diagramas/uml-03-rutas-estadisticas.drawio)
 
-    class ColaPropia~T~ {
-        -T[] elementos
-        -int cantidad
-        +Encolar(T elemento) void
-        +Desencolar() T
-        +AArreglo() T[]
-    }
+## Capturas de la Interfaz Web
 
-    class Graph {
-        -string[] names
-        -int[,] matrix
-        -int count
-        +LoadFromJson(string path) Graph
-        +AddVertex(string name) int
-        +AddEdge(string a, string b, int minutes) void
-        +IndexOf(string name) int
-    }
+### Catálogo Global (4 Sedes)
+![Catálogo Global](docs/capturas/01-catalogo-global.png)
 
-    class Dijkstra {
-        +Run(Graph g, int source, out int[] dist, out int[] prev) void
-        +GetPath(Graph g, int[] prev, int target) string[]
-    }
+### Entregas y Pedidos (Dijkstra y Salidas 11:00 a.m. / 3:00 p.m.)
+![Entregas y Pedidos](docs/capturas/02-entregas-pedidos.png)
 
-    class Pedido {
-        +string Id
-        +DateTime FechaCreacion
-        +string Estado
-        +string SedeOrigen
-        +string Destino
-        +string MotivoRechazo
-        +DetallePedido[] Detalles
-        +string[] SedesParticipantes
-    }
-
-    class DetallePedido {
-        +string CodigoProducto
-        +int Cantidad
-        +decimal PrecioUnitario
-    }
-
-    class Venta {
-        +string Id
-        +string PedidoId
-        +string SedeId
-        +DateTime Fecha
-        +DetallePedido[] Detalles
-        +decimal MontoTotal
-        +int TiempoTrasladoMinutos
-        +decimal Rendimiento
-    }
-
-    class ReservaTemporal {
-        +string PedidoId
-        +DetallePedido[] Detalles
-        +string Estado
-    }
-
-    class MensajeRabbit {
-        +string Tipo
-        +string PedidoId
-        +string SedeOrigen
-        +string SedeDestino
-        +DetallePedido[] Detalles
-        +bool? Aceptada
-        +string MensajeRespuesta
-    }
-
-    class OrdenamientoPropio {
-        +MergeSortPorRendimiento(PedidoRendimiento[] pedidos) void
-        +CalcularProductoEstrella(Venta[] ventas) ProductoEstrellaResultado
-        +CalcularMontoPedido(Pedido pedido) decimal
-    }
-
-    class InventoryReservationService {
-        -ProductoInventario[] inventario
-        -ArbolAVL arbolLocal
-        -ReservaTemporal[] reservas
-        +ObtenerProductosLocales() Producto[]
-        +AgregarStockAsync(string codigo, int cant) Task~ExistenciaSede~
-        +ProcesarSolicitudAsync(MensajeRabbit sol) Task~MensajeRabbit~
-    }
-
-    class GlobalStockService {
-        -GlobalStockProducto[] productos
-        +ObtenerProductos() GlobalStockProducto[]
-        +BuscarProducto(string codigo) GlobalStockProducto
-        +Actualizar(ExistenciaSede existencia) void
-    }
-
-    class RoutingService {
-        -Graph grafo
-        +string UbicacionActualVehiculo
-        +int TiempoAcumuladoMinutos
-        +int HoraSalida
-        +EsDestinoAlcanzable(string origen, string destino) bool
-        +CalcularSiguienteEntrega(Pedido[] pendientes) Pedido[]
-        +IniciarNuevaSalida(int hora) void
-    }
-
-    class OrderService {
-        +CrearPedidoDistribuidoAsync(...) Task~Pedido[]~
-        +ConfirmarReservasAsync(...) Task
-        +CancelarReservasDePedidoAsync(...) Task
-        +RegistrarEntrega(...) ResultadoEntrega
-    }
-
-    class StatsService {
-        +ObtenerPeoresPedidos(PedidoRendimiento[] pedidos) PedidoRendimiento[]
-        +ObtenerProductoEstrella(Venta[] ventas) ProductoEstrellaResultado
-        +ObtenerResumen(Venta[] ventas, PedidoRendimiento[] pedidos) ResumenEstadisticas
-    }
-
-    class RabbitMqService {
-        +IniciarAsync(string sedeActualId) Task
-        +SolicitarRespuestaAsync(MensajeRabbit sol, TimeSpan timeout) Task~MensajeRabbit~
-        +PublicarActualizacionInventarioAsync(ExistenciaSede ex) Task
-        +EscucharAsync(string sedeId, Func handler) Task
-    }
-
-    class PersistenceService {
-        +Cargar~T~(string ruta) T[]
-        +Guardar~T~(string ruta, T[] datos) void
-    }
-
-    ArbolAVL *-- NodoAVL
-    NodoAVL --> Producto
-    Pedido *-- DetallePedido
-    Venta *-- DetallePedido
-    ReservaTemporal *-- DetallePedido
-    MensajeRabbit *-- DetallePedido
-    InventoryReservationService --> ArbolAVL
-    InventoryReservationService --> ProductoInventario
-    InventoryReservationService --> ReservaTemporal
-    InventoryReservationService ..> PersistenceService
-    GlobalStockService --> GlobalStockProducto
-    RoutingService --> Graph
-    RoutingService ..> Dijkstra
-    OrderService ..> RabbitMqService
-    OrderService ..> GlobalStockService
-    OrderService ..> PersistenceService
-    StatsService ..> OrdenamientoPropio
-    StatsService ..> Venta
-```
+### Ventas y Estadísticas (Producto Estrella y Peores Pedidos)
+![Ventas y Estadísticas](docs/capturas/03-ventas-estadisticas.png)
 
 ## Documento de Diseño (Atributo DI1–DI4)
 
@@ -488,3 +395,6 @@ El análisis completo de necesidades, alternativas diferenciables, selección, d
   `ConviTEC/Data/<ID_SEDE>/Reservas.json` y la consola de las APIs participantes.
 - Los destinos deben coincidir con los nombres del grafo; por ejemplo,
   `Cañas`, `Heredia`, `San José` y `Limón`.
+
+## Link del repositorio
+- https://github.com/catpuriel/Proyecto2Datos1

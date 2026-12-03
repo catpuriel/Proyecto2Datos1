@@ -1,0 +1,62 @@
+<mxfile host="app.diagrams.net" agent="ConviTEC">
+  <diagram id="d1" name="DI2 Alternativa B">
+    <mxGraphModel dx="1240" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1040" pageHeight="490" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="2" value="Alternativa B (Descartada): Consulta Síncrona Bajo Demanda (RPC) + Árbol N-ario + Lista de Adyacencia" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#7f1d1d;strokeColor=#7f1d1d;fontColor=#ffffff;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="35" y="15" width="960" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="3" value="Interfaz Web Local" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#475569;fontColor=#0f172a;fontSize=11;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="35" y="175" width="170" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="4" value="Backend Sede&lt;br&gt;(RPC Síncrono)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#b45309;fontColor=#0f172a;fontSize=11;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="295" y="175" width="180" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="5" value="Árbol N-ario por Categorías +&lt;br&gt;Listas Enlazadas Simples O(n)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#b91c1c;fontColor=#0f172a;fontSize=11;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="585" y="80" width="265" height="58" as="geometry" />
+        </mxCell>
+        <mxCell id="6" value="Lista de Adyacencia + Dijkstra&lt;br&gt;(Incumple Req. #8 Matriz)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#b91c1c;fontColor=#0f172a;fontSize=11;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="585" y="178" width="265" height="58" as="geometry" />
+        </mxCell>
+        <mxCell id="7" value="InsertionSort O(n²)&lt;br&gt;(Lento al crecer historial)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#b91c1c;fontColor=#0f172a;fontSize=11;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="585" y="276" width="265" height="58" as="geometry" />
+        </mxCell>
+        <mxCell id="8" value="RabbitMQ&lt;br&gt;RPC" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffedd5;strokeColor=#c2410c;fontColor=#7c2d12;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="320" y="372" width="130" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="9" value="Otras 3 Sedes&lt;br&gt;(Espera 3 respuestas bloqueantes)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#475569;fontColor=#0f172a;fontSize=11;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="605" y="375" width="250" height="68" as="geometry" />
+        </mxCell>
+        <mxCell id="10" value="HTTP" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#334155;strokeWidth=1.6;endArrow=block;endFill=1;fontSize=10;fontColor=#1e293b;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="3" target="4">
+          <mxGeometry relative="1" as="geometry"></mxGeometry>
+        </mxCell>
+        <mxCell id="11" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#334155;strokeWidth=1.6;endArrow=block;endFill=1;fontSize=10;fontColor=#1e293b;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="4" target="5">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="525" y="207" />
+              <mxPoint x="525" y="109" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="12" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#334155;strokeWidth=1.6;endArrow=block;endFill=1;fontSize=10;fontColor=#1e293b;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="4" target="6">
+          <mxGeometry relative="1" as="geometry"></mxGeometry>
+        </mxCell>
+        <mxCell id="13" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#334155;strokeWidth=1.6;endArrow=block;endFill=1;fontSize=10;fontColor=#1e293b;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="4" target="7">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="525" y="207" />
+              <mxPoint x="525" y="305" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="14" value="RPC Bloqueante en&lt;br&gt;cada consulta global" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1d4ed8;strokeWidth=1.8;startArrow=block;startFill=1;endArrow=block;endFill=1;fontSize=10;fontColor=#1e3a8a;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="4" target="8">
+          <mxGeometry relative="1" as="geometry"></mxGeometry>
+        </mxCell>
+        <mxCell id="15" value="Alta latencia / tráfico" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1d4ed8;strokeWidth=1.8;startArrow=block;startFill=1;endArrow=block;endFill=1;fontSize=10;fontColor=#1e3a8a;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="8" target="9">
+          <mxGeometry relative="1" as="geometry"></mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
