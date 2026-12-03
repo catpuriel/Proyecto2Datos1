@@ -4,7 +4,7 @@
 **Escuela:** Escuela de Ingeniería en Computadores  
 **Curso:** CE1103 Algoritmos y Estructuras de Datos 1  
 **Proyecto:** ConviTEC — Inventario Distribuido y Sistema de Pedidos  
-**Integrantes:** Gabriel, Jordanny, Evan y Fabricio  
+**Integrantes:** Evan Alejandro Umaña Sojo, Fabricio Guillén Acevedo, Gabriel Picado Jiménez y Jordanny Steven Hernández Mora  
 
 ---
 
@@ -116,13 +116,13 @@ El diseño final se validó mediante compilación, auditoría estática del cód
 
 | ID / Dimensión | Criterio de Validación y Evidencia en el Sistema | Resultado |
 | :--- | :--- | :--- |
-| **RF-01 y RNF-01** | `InventoryReservationService` carga `Data/{SedeId}/Inventario.json` en `ArbolAVL`, ejecuta consultas locales por `ArbolInOrder()` (`GET /api/inventario/local`), búsquedas en $O(\log n)$ con `Buscar()`, e incorporación de unidades (`POST /api/inventario/agregar`). Auditoría de código confirma **0 usos** de `List<T>`, `Dictionary`, `Queue`, `Stack`, `HashSet` o LINQ. | ✅ Cumple |
-| **RF-02 y RNF-02** | Cada sede mantiene su propia carpeta `Data/{SedeId}/` incluyendo `globalStock.json` aislado (sin archivos compartidos) y sincroniza cambios vía exchange `fanout` de RabbitMQ. Al cerrar con `Ctrl+C` y reabrir, `PersistenceService` reconstruye el `ArbolAVL`, pedidos, reservas y ventas desde JSON. | ✅ Cumple |
-| **RF-03 y RF-04** | Pedido en `Liberia` hacia `Cañas` con stock ubicado en `San José` o `Alajuela` reserva por RabbitMQ y se **acepta** (traslado previo sin costo/tiempo). Pedido de `Liberia → Cartago` o `San José → Cañas` se **rechaza** antes de descontar stock con explicación clara, y fallos parciales ejecutan `CANCELAR_RESERVA`. | ✅ Cumple |
-| **RF-05 y RF-06** | `Graph.LoadFromJson("Data/rutas.json")` carga las 15 rutas en `int[,]`. `RoutingService.CalcularSiguienteEntrega()` ejecuta Dijkstra desde `UbicacionActualVehiculo`, elige el destino más cercano, consolida múltiples pedidos de un mismo destino en 1 sola visita, actualiza ubicación y recalcula Dijkstra hasta completar la salida (11:00 a.m. o 3:00 p.m.). | ✅ Cumple |
-| **RF-07 y RF-08** | Al entregarse cada pedido se registra `Venta` con `TiempoTrasladoMinutos` y `MontoTotal`. `StatsService` + `OrdenamientoPropio` calculan el Producto Estrella por ingresos y ordenan Peores Pedidos con `MergeSort` propio. Pruebas con listas vacías y `tiempo = 0` validan ausencia de excepciones y de `NaN`. | ✅ Cumple |
-| **RNF-03 (Sedes dinámicas)** | `Program.cs` y `RabbitMqService.IniciarAsync(id)` soportan tanto las 4 sedes por defecto como sedes personalizadas pasadas por `--sede` y `--id` presentes en `rutas.json`. | ✅ Cumple |
-| **RNF-04 (Salud y seguridad pública)** | Consolidar pedidos por destino y calcular rutas óptimas en 2 salidas fijas reduce el tiempo total en carretera de los repartidores y bloquea viajes a componentes sin conexión vial. | ✅ Cumple |
-| **RNF-05 (Carbono neto cero y ambiental)** | El cálculo de rutas mínimas con Dijkstra + consolidación de entregas + rechazo preventivo de rutas inalcanzables minimizan kilómetros recorridos, combustible y emisiones de $\text{CO}_2$. | ✅ Cumple |
-| **RNF-06 y RNF-07 (Costo total de vida y recursos)** | Ejecución ligera en .NET sin licencias de SGBD, memoria acotada ($O(\log n)$ AVL, matriz compacta) y bajo tráfico de red por eventos incrementales. | ✅ Cumple |
-| **RNF-08 (Cultural y social)** | Clientes en Guanacaste (`Liberia`/`Cañas`) y el Caribe (`Limón`) pueden ordenar productos almacenados en el GAM (`San José`/`Alajuela`) desde su sede regional. | ✅ Cumple |
+| **RF-01 y RNF-01** | `InventoryReservationService` carga `Data/{SedeId}/Inventario.json` en `ArbolAVL`, ejecuta consultas locales por `ArbolInOrder()` (`GET /api/inventario/local`), búsquedas en $O(\log n)$ con `Buscar()`, e incorporación de unidades (`POST /api/inventario/agregar`). Auditoría de código confirma **0 usos** de `List<T>`, `Dictionary`, `Queue`, `Stack`, `HashSet` o LINQ. | Cumple |
+| **RF-02 y RNF-02** | Cada sede mantiene su propia carpeta `Data/{SedeId}/` incluyendo `globalStock.json` aislado (sin archivos compartidos) y sincroniza cambios vía exchange `fanout` de RabbitMQ. Al cerrar con `Ctrl+C` y reabrir, `PersistenceService` reconstruye el `ArbolAVL`, pedidos, reservas y ventas desde JSON. | Cumple |
+| **RF-03 y RF-04** | Pedido en `Liberia` hacia `Cañas` con stock ubicado en `San José` o `Alajuela` reserva por RabbitMQ y se **acepta** (traslado previo sin costo/tiempo). Pedido de `Liberia → Cartago` o `San José → Cañas` se **rechaza** antes de descontar stock con explicación clara, y fallos parciales ejecutan `CANCELAR_RESERVA`. | Cumple |
+| **RF-05 y RF-06** | `Graph.LoadFromJson("Data/rutas.json")` carga las 15 rutas en `int[,]`. `RoutingService.CalcularSiguienteEntrega()` ejecuta Dijkstra desde `UbicacionActualVehiculo`, elige el destino más cercano, consolida múltiples pedidos de un mismo destino en 1 sola visita, actualiza ubicación y recalcula Dijkstra hasta completar la salida (11:00 a.m. o 3:00 p.m.). | Cumple |
+| **RF-07 y RF-08** | Al entregarse cada pedido se registra `Venta` con `TiempoTrasladoMinutos` y `MontoTotal`. `StatsService` + `OrdenamientoPropio` calculan el Producto Estrella por ingresos y ordenan Peores Pedidos con `MergeSort` propio. Pruebas con listas vacías y `tiempo = 0` validan ausencia de excepciones y de `NaN`. | Cumple |
+| **RNF-03 (Sedes dinámicas)** | `Program.cs` y `RabbitMqService.IniciarAsync(id)` soportan tanto las 4 sedes por defecto como sedes personalizadas pasadas por `--sede` y `--id` presentes en `rutas.json`. | Cumple |
+| **RNF-04 (Salud y seguridad pública)** | Consolidar pedidos por destino y calcular rutas óptimas en 2 salidas fijas reduce el tiempo total en carretera de los repartidores y bloquea viajes a componentes sin conexión vial. | Cumple |
+| **RNF-05 (Carbono neto cero y ambiental)** | El cálculo de rutas mínimas con Dijkstra + consolidación de entregas + rechazo preventivo de rutas inalcanzables minimizan kilómetros recorridos, combustible y emisiones de $\text{CO}_2$. | Cumple |
+| **RNF-06 y RNF-07 (Costo total de vida y recursos)** | Ejecución ligera en .NET sin licencias de SGBD, memoria acotada ($O(\log n)$ AVL, matriz compacta) y bajo tráfico de red por eventos incrementales. | Cumple |
+| **RNF-08 (Cultural y social)** | Clientes en Guanacaste (`Liberia`/`Cañas`) y el Caribe (`Limón`) pueden ordenar productos almacenados en el GAM (`San José`/`Alajuela`) desde su sede regional. | Cumple |

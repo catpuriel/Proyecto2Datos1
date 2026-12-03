@@ -64,13 +64,33 @@ no necesariamente cambia la contraseña de un volumen ya creado.
 
 ## Ejecutar una sede
 
-La API requiere los argumentos `--sede`, `--id` y `--port`. En Bash, exporta
-las variables de conexión en la misma terminal donde vas a iniciar cada API:
+La API requiere los argumentos `--sede`, `--id` y `--port`. Configura las variables
+de conexión en la misma terminal donde vas a iniciar cada API:
+
+**Linux / macOS (Bash):**
 
 ```bash
 export RABBITMQ_HOST=localhost
 export RABBITMQ_USER=convitec
 export RABBITMQ_PASSWORD='elige_una_clave_local'
+dotnet run --project ConviTEC/ConviTEC.csproj -- --sede LIB --id LIB --port 5001
+```
+
+**Windows (PowerShell):**
+
+```powershell
+$env:RABBITMQ_HOST="localhost"
+$env:RABBITMQ_USER="convitec"
+$env:RABBITMQ_PASSWORD="elige_una_clave_local"
+dotnet run --project ConviTEC/ConviTEC.csproj -- --sede LIB --id LIB --port 5001
+```
+
+**Windows (CMD / Símbolo del sistema):**
+
+```cmd
+set RABBITMQ_HOST=localhost
+set RABBITMQ_USER=convitec
+set RABBITMQ_PASSWORD=elige_una_clave_local
 dotnet run --project ConviTEC/ConviTEC.csproj -- --sede LIB --id LIB --port 5001
 ```
 
@@ -87,8 +107,10 @@ IDs de sede admitidos:
 | `SJ` o `SAN` | San José |
 | `LIM` | Limón |
 
-Para iniciar otra sede en la misma computadora, abre otra terminal, exporta las
+Para iniciar otra sede en la misma computadora, abre otra terminal, configura las
 variables y usa un ID y puerto distintos:
+
+**Linux / macOS (Bash):**
 
 ```bash
 export RABBITMQ_HOST=localhost
@@ -97,11 +119,33 @@ export RABBITMQ_PASSWORD='elige_una_clave_local'
 dotnet run --project ConviTEC/ConviTEC.csproj -- --sede ALA --id ALA --port 5002
 ```
 
+**Windows (PowerShell):**
+
+```powershell
+$env:RABBITMQ_HOST="localhost"
+$env:RABBITMQ_USER="convitec"
+$env:RABBITMQ_PASSWORD="elige_una_clave_local"
+dotnet run --project ConviTEC/ConviTEC.csproj -- --sede ALA --id ALA --port 5002
+```
+
+**Windows (CMD):**
+
+```cmd
+set RABBITMQ_HOST=localhost
+set RABBITMQ_USER=convitec
+set RABBITMQ_PASSWORD=elige_una_clave_local
+dotnet run --project ConviTEC/ConviTEC.csproj -- --sede ALA --id ALA --port 5002
+```
+
 La API escucha actualmente en `http://localhost:<puerto>`. Puedes comprobar
 que inició con:
 
 ```bash
+# Linux / macOS
 curl http://localhost:5001/api/sede/info
+
+# Windows (PowerShell / CMD)
+curl.exe http://localhost:5001/api/sede/info
 ```
 
 ## Ejecutar sedes en varias computadoras
@@ -109,15 +153,33 @@ curl http://localhost:5001/api/sede/info
 Una computadora hospeda RabbitMQ y cada computadora puede ejecutar una sede.
 
 1. En la anfitriona, sigue la sección de configuración de RabbitMQ.
-2. Averigua su IP privada y permite conexiones entrantes al puerto `5672` en el
-   firewall.
+2. Averigua su IP privada (`ipconfig` en Windows o `ip addr` en Linux) y permite
+   conexiones entrantes al puerto `5672` en el firewall.
 3. En cada computadora que ejecute una sede, configura las mismas credenciales
    y apunta `RABBITMQ_HOST` a la IP o nombre de la anfitriona. Por ejemplo:
+
+   **Linux / macOS (Bash):**
 
    ```bash
    export RABBITMQ_HOST=192.168.1.50
    export RABBITMQ_USER=convitec
    export RABBITMQ_PASSWORD='la_misma_clave_del_broker'
+   ```
+
+   **Windows (PowerShell):**
+
+   ```powershell
+   $env:RABBITMQ_HOST="192.168.1.50"
+   $env:RABBITMQ_USER="convitec"
+   $env:RABBITMQ_PASSWORD="la_misma_clave_del_broker"
+   ```
+
+   **Windows (CMD):**
+
+   ```cmd
+   set RABBITMQ_HOST=192.168.1.50
+   set RABBITMQ_USER=convitec
+   set RABBITMQ_PASSWORD=la_misma_clave_del_broker
    ```
 
 4. Inicia en cada computadora una sede distinta con su ID y puerto local.
@@ -193,7 +255,7 @@ En los datos semilla, `AA08` tiene stock en Alajuela. Inicia RabbitMQ y las
 APIs de `LIB` y `ALA`; el pedido de ejemplo sale de Liberia y llega a Cañas.
 
 Primero consulta el catálogo y el inventario para confirmar el estado de los
-datos:
+datos (en Windows usa `curl.exe` en lugar de `curl`):
 
 ```bash
 curl http://localhost:5001/api/catalogo/global
@@ -202,19 +264,37 @@ curl http://localhost:5001/api/inventario/local
 
 Crea el pedido:
 
+**Linux / macOS (Bash):**
+
 ```bash
 curl -X POST http://localhost:5001/api/pedidos \
   -H 'Content-Type: application/json' \
   -d '{"destino":"Cañas","detalles":[{"codigoProducto":"AA08","cantidad":1,"precioUnitario":700}]}'
 ```
 
+**Windows (PowerShell):**
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "http://localhost:5001/api/pedidos" `
+  -ContentType "application/json" `
+  -Body '{"destino":"Cañas","detalles":[{"codigoProducto":"AA08","cantidad":1,"precioUnitario":700}]}'
+```
+
 La respuesta contiene el ID del pedido. Úsalo para completar la entrega:
+
+**Linux / macOS (Bash):**
 
 ```bash
 curl -X POST http://localhost:5001/api/pedidos/ID_DEL_PEDIDO/entregar
 ```
 
-Verifica el pedido, las existencias y la venta:
+**Windows (PowerShell):**
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "http://localhost:5001/api/pedidos/ID_DEL_PEDIDO/entregar"
+```
+
+Verifica el pedido, las existencias y la venta (en Windows usa `curl.exe`):
 
 ```bash
 curl http://localhost:5001/api/pedidos/historial
