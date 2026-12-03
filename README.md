@@ -347,13 +347,79 @@ classDiagram
 
 ```mermaid
 classDiagram
-    class Program
-    class OrderService
-    class InventoryReservationService
-    class InventoryService
-    class GlobalStockService
-    class RabbitMqService
-    class PersistenceService
+    class Program {
+        +GetCatalogoGlobal()
+        +GetInventarioLocal()
+        +PostAgregarInventario()
+        +PostCrearPedido()
+        +PostEntregarPedido()
+        +PostSiguienteEntrega()
+        +GetEstadisticasVentas()
+    }
+
+    class OrderService {
+        +CrearPedidoDistribuidoAsync()
+        +ConfirmarReservasAsync()
+        +CancelarReservasDePedidoAsync()
+        +RegistrarEntrega()
+    }
+
+    class InventoryReservationService {
+        -servicioInventario
+        -reservas
+        -sedeId
+        -rutaReservas
+        +ObtenerProductosLocales()
+        +ObtenerInventario()
+        +AgregarStockAsync()
+        +ActualizarExistenciaAsync()
+        +ProcesarSolicitudAsync()
+    }
+
+    class InventoryService {
+        -arbolInventarioLocal
+        -catalogoGlobal
+        -idSedeLocal
+        -rutaInventarioLocal
+        -rutaGlobalStock
+        -reservasActivas
+        +ObtenerCatalogoLocal()
+        +ObtenerCatalogoGlobal()
+        +BuscarProductoLocal()
+        +AgregarStockLocal()
+        +ActualizarStockExactoLocal()
+        +ReservarStockTemporal()
+        +ConfirmarReserva()
+        +LiberarReserva()
+        +AplicarActualizacionGlobal()
+    }
+
+    class GlobalStockService {
+        -rutaArchivo
+        -productos
+        +ObtenerProductos()
+        +BuscarProducto()
+        +Actualizar()
+    }
+
+    class RabbitMqService {
+        -factory
+        -connection
+        -publisherChannel
+        -consumerChannel
+        +IniciarAsync()
+        +SolicitarPedidoAsync()
+        +SolicitarRespuestaAsync()
+        +ResponderAsync()
+        +PublicarActualizacionInventarioAsync()
+        +EscucharAsync()
+        +EscucharActualizacionesInventarioAsync()
+    }
+
+    class PersistenceService {
+        +Cargar()
+        +Guardar()
+    }
 
     Program --> OrderService
     Program --> InventoryReservationService
@@ -374,16 +440,86 @@ classDiagram
 
 ```mermaid
 classDiagram
-    class RoutingService
-    class Graph
-    class Dijkstra
-    class Pedido
-    class StatsService
-    class OrdenamientoPropio
-    class Venta
-    class PedidoRendimiento
-    class ResumenEstadisticas
-    class ProductoEstrellaResultado
+    class RoutingService {
+        -grafo
+        -sede
+        +UbicacionActualVehiculo
+        +TiempoAcumuladoMinutos
+        +HoraSalida
+        +IniciarNuevaSalida()
+        +EsDestinoAlcanzable()
+        +ExplicarDestinoInalcanzable()
+        +MoverA()
+        +CalcularSiguienteEntrega()
+    }
+
+    class Graph {
+        -names
+        -matrix
+        -count
+        +LoadFromJson()
+        +AddVertex()
+        +AddEdge()
+        +IndexOf()
+        +GetName()
+        +GetWeight()
+    }
+
+    class Dijkstra {
+        +Infinity
+        +Run()
+        +GetPath()
+    }
+
+    class Pedido {
+        +Id
+        +Estado
+        +Destino
+        +Detalles
+        +SedesParticipantes
+    }
+
+    class StatsService {
+        +ObtenerPeoresPedidos()
+        +ObtenerProductoEstrella()
+        +ObtenerResumen()
+        +ConstruirPedidosRendimiento()
+        +ConstruirPedidosRendimientoDesdeVentas()
+    }
+
+    class OrdenamientoPropio {
+        +MergeSortPorRendimiento()
+        +CalcularProductoEstrella()
+        +CalcularMontoPedido()
+    }
+
+    class Venta {
+        +Id
+        +PedidoId
+        +MontoTotal
+        +TiempoTrasladoMinutos
+        +Rendimiento
+    }
+
+    class PedidoRendimiento {
+        +IdPedido
+        +Destino
+        +MontoTotal
+        +TiempoTrasladoMinutos
+        +CalcularRendimiento()
+    }
+
+    class ResumenEstadisticas {
+        +HistorialVentas
+        +ProductoEstrella
+        +PeoresPedidos
+    }
+
+    class ProductoEstrellaResultado {
+        +CodigoProducto
+        +NombreProducto
+        +IngresoTotal
+    }
 
     RoutingService --> Graph
     RoutingService ..> Dijkstra : calcula rutas
@@ -424,3 +560,6 @@ El análisis completo de necesidades, alternativas diferenciables, selección, d
   `ConviTEC/Data/<ID_SEDE>/Reservas.json` y la consola de las APIs participantes.
 - Los destinos deben coincidir con los nombres del grafo; por ejemplo,
   `Cañas`, `Heredia`, `San José` y `Limón`.
+
+## Link del repositorio
+- https://github.com/catpuriel/Proyecto2Datos1
