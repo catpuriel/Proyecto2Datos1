@@ -1,1 +1,18 @@
-[]
+[
+  {
+    "Id": "13658840-72c7-44f0-8576-403b4c456772",
+    "PedidoId": "193afb4d-1485-4690-b324-821e9b279a94",
+    "SedeId": "LIB",
+    "Fecha": "2026-12-03T12:10:51.5815286-06:00",
+    "Detalles": [
+      {
+        "CodigoProducto": "AA12",
+        "Cantidad": 5,
+        "PrecioUnitario": 700
+      }
+    ],
+    "MontoTotal": 3500,
+    "TiempoTrasladoMinutos": 65,
+    "Rendimiento": 53.846153846153846153846153846
+  }
+]
