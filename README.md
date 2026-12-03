@@ -17,7 +17,7 @@ RabbitMQ.
 Los comandos de esta guía se ejecutan desde la raíz del repositorio.
 
 ```bash
-git clone <URL_DEL_REPOSITORIO>
+git clone https://github.com/catpuriel/Proyecto2Datos1.git
 cd ProyectoDatos2
 git switch feature/paso4-rabbitmq
 git pull origin feature/paso4-rabbitmq
