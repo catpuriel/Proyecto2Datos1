@@ -18,16 +18,16 @@ Los comandos de esta guía se ejecutan desde la raíz del repositorio.
 
 ```bash
 git clone https://github.com/catpuriel/Proyecto2Datos1.git
-cd ProyectoDatos2
-git switch feature/paso4-rabbitmq
-git pull origin feature/paso4-rabbitmq
+cd Proyecto2Datos1
+git switch main
+git pull origin main
 dotnet restore ConviTEC/ConviTEC.csproj
 dotnet build ConviTEC/ConviTEC.csproj
 ```
 
-La rama `feature/paso4-rabbitmq` contiene la integración del backend de pedidos,
-entregas y estadísticas. Si el equipo indica otra rama de trabajo, usa esa rama
-en lugar de la del ejemplo.
+La rama `main` contiene la versión final integrada del proyecto (backend,
+interfaz web, estructuras de datos propias, RabbitMQ y documentación). La rama
+`develop` corresponde a la rama de integración de desarrollo.
 
 ## Configurar RabbitMQ
 
@@ -380,7 +380,7 @@ partes.
 
 ## Documento de Diseño (Atributo DI1–DI4)
 
-El análisis completo de necesidades, alternativas diferenciables, selección, diseño detallado y validación (DI1–DI4) se encuentra en [`DOCUMENTO_DISENO.md`](DOCUMENTO_DISENO.md).
+El análisis completo de necesidades, alternativas diferenciables, selección, diseño detallado y validación (DI1–DI4) se encuentra en [`DOCUMENTO_DISENO.md`](DOCUMENTO_DISENO.md) y en formato PDF en [`DOCUMENTO_DISENO.pdf`](DOCUMENTO_DISENO.pdf).
 
 ## Solución de problemas
 
